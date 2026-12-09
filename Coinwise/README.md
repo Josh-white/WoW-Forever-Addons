@@ -1,0 +1,56 @@
+# Coinwise
+
+Gold insights for World of Warcraft: Forever, built from your own auction house sales.
+Coinwise reads the sales record that **Goldwright** keeps (it never changes it) and turns it into:
+
+- **Report**: this week's sales (Monday to Sunday), your best sellers and what you earned.
+- **Farm vs AH**: which zones you farmed, valued by the gold that actually sold.
+- **Best Time**: a heatmap of when your auctions sell.
+- **Alerts**: items listed on the AH well below your usual sale price.
+- **Mailbox panel**: opens with the mailbox and shows what sold and what came back in this mail,
+  today's and this week's earnings, and anything worth reposting. **Show more** gives the full
+  recap: totals, auction deposits lost on expired or cancelled listings, and a restock list.
+  (This used to be the separate MailRecap add-on, which is now built in. If you had MailRecap,
+  Coinwise copies its history over and turns the old add-on off for you.)
+- A reminder when your auction prices are old and it's time for a fresh Goldwright scan.
+
+It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a minimap button.
+
+## Needs
+
+- **Goldwright** (required): Coinwise reads its sales and price data.
+- EllesmereUI (optional): for the matching look.
+
+## Install
+
+1. Download **[Coinwise.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Coinwise/Coinwise.zip)**.
+2. Close the game.
+3. Unzip it into `World of Warcraft\_forever_\Interface\AddOns\` so you end up with
+   `AddOns\Coinwise\Coinwise.toc`.
+4. Start the game and make sure **Coinwise** and **Goldwright** are ticked under **AddOns**.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/cw` | open or close the window (or click the minimap button) |
+| `/cw report` / `farm` / `time` / `alerts` | open a tab directly |
+| `/cw here` / `/cw all` | count only this realm (default) or every realm |
+| `/cw scan 2h` | how old auction prices can get before the scan reminder (default 4h; `90m` works too) |
+| `/cw mail on\|off` | the mailbox panel |
+| `/cw tips on\|off` | the extra tooltip lines |
+| `/cw chat on\|off` | the chat notes |
+| `/cw button on\|off` | the minimap button |
+| `/cw scan on\|off` | the old-scan reminder |
+| `/cw reset` | move the windows back to where they started |
+| `/recap` | open the mailbox recap anywhere |
+| `/recap lost` | auction deposits lost this month, per item |
+| `/recap here` / `/recap all` | recap for this realm or every realm |
+| `/recap off` / `/recap on` | stop or start the recap opening at the mailbox |
+| `/cw help` | list the commands in game |
+
+Drag a window by its title bar to move it.
+
+## Other add-ons
+
+Coinwise is part of **[WoW Forever Add-ons](../)**, alongside RPChat and FarmLedger.

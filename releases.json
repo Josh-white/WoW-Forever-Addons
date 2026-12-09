@@ -1,0 +1,20 @@
+{
+  "about": "Released add-on versions. Only versions listed here are released; the zip's sha256 must match.",
+  "addons": {
+    "RPChat": {
+      "version": "0.31.0",
+      "zip": "RPChat/RPChat.zip",
+      "sha256": "e6373220d0541926aeb33a6b22e07a48bc573ba337f747f39c0ba04ed24f59d1"
+    },
+    "FarmLedger": {
+      "version": "1.0.2",
+      "zip": "FarmLedger/FarmLedger.zip",
+      "sha256": "8ef6c29b60c3ddf1bd445f437b21283341588e683daecac9bfdeb9029244f1e6"
+    },
+    "Coinwise": {
+      "version": "1.4.2",
+      "zip": "Coinwise/Coinwise.zip",
+      "sha256": "acdafa9afbe2ad7c075fc09b16c0dace687746a4ab7e84dad5af2ac8c2f85a0e"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Coinwise
+## Notes: Gold insights from your auction sales: weekly report, farm spots by the gold that really sold, best time to post, price alerts, and a mailbox panel: what sold and came back, earnings, lost deposits and a restock list (MailRecap is built in). Reads Goldwright's sales record; follows your EllesmereUI theme when it's installed. /cw
+## Author: JJ
+## Version: 1.4.2
+## Dependencies: Goldwright
+## OptionalDeps: EllesmereUI, EllesmereUIMinimap, MailRecap
+## SavedVariables: CoinwiseDB
+## IconTexture: Interface\AddOns\Coinwise\Media\Coinwise
+## AddonCompartmentFunc: Coinwise_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Coinwise_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Coinwise_OnCompartmentLeave
+
+Recap.lua
+Coinwise.lua

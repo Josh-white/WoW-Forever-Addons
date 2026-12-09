@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: FarmLedger
+## Notes: Farm session tracker: time, mobs, loot value, gold and XP per hour, time to level. Prices loot from Goldwright when it's installed, else vendor prices. /fl
+## Author: JJ
+## Version: 1.0.2
+## OptionalDeps: Goldwright
+## SavedVariables: FarmLedgerDB
+## SavedVariablesPerCharacter: FarmLedgerCharDB
+## IconTexture: Interface\Icons\INV_Misc_Bag_07
+
+FarmLedger.lua
