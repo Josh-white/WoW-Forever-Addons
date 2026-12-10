@@ -5,7 +5,7 @@ Each add-on has its own folder with a README, the add-on itself and a ready-to-i
 
 | Add-on | What it does | Version | Download |
 | --- | --- | --- | --- |
-| **[RPChat](RPChat/)** | Turns what you type into role-play speech in your race's voice (gnome tinker, dwarf, orc, troll and more), with class flavour and `/rp` banter lines. | 0.31.0 | [RPChat.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/RPChat/RPChat.zip) |
+| **[RPChat](RPChat/)** | Turns what you type into role-play speech in your race's voice (gnome tinker, dwarf, orc, troll and more), with class flavour and `/rp` banter lines. | 0.32.0 | [RPChat.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/RPChat/RPChat.zip) |
 | **[FarmLedger](FarmLedger/)** | Farm session tracker: gold per hour, XP per hour, loot value (Goldwright or vendor prices), kills and instance lockout count. | 1.0.2 | [FarmLedger.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/FarmLedger/FarmLedger.zip) |
 | **[Coinwise](Coinwise/)** | Gold insights from your auction sales: weekly report, farm spots by gold that sold, best time to post, price alerts, and a mailbox recap (MailRecap is built in). Needs Goldwright. | 1.4.2 | [Coinwise.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Coinwise/Coinwise.zip) |
 
