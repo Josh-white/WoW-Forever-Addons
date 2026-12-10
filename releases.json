@@ -2,9 +2,9 @@
   "about": "Released add-on versions. Only versions listed here are released; the zip's sha256 must match.",
   "addons": {
     "RPChat": {
-      "version": "0.31.0",
+      "version": "0.32.0",
       "zip": "RPChat/RPChat.zip",
-      "sha256": "e6373220d0541926aeb33a6b22e07a48bc573ba337f747f39c0ba04ed24f59d1"
+      "sha256": "03fc3d86b20b608cd6fe96e12d2cdba6ad79a268bed2069696ec66da1f287dae"
     },
     "FarmLedger": {
       "version": "1.0.2",

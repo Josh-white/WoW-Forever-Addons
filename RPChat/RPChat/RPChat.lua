@@ -1388,7 +1388,7 @@ addMore("skyborne", {
   downstairs = "down to the lower hall", bugs = "storm-gremlins", dead = "laid low",
   died = "fell", heck = "by sky and star", whoops = "a misstep on the wind",
 }, {
-  { "i think", "the wind tells me" },
+  { "i think", { "the wind tells me", "I sense" } },
   { "hold on", "a moment, let the winds settle" },
   { "that's weird", "how strange the winds blow" },
   { "thats weird", "how strange the winds blow" },
@@ -2138,6 +2138,7 @@ local PROTECT = {
   "|%a",                      -- any other escape code left on its own
   "{[^}]+}",                  -- raid markers like {star}
   "https?://%S+",             -- web links
+  "%f[%a][Rr][Pp][%s%-]?[Pp][Vv][Pp]%f[%A]", -- v0.32: the realm type "RP PVP" stays as typed
 }
 
 -- v0.15: answers that only make sense at the start of a sentence
@@ -2161,7 +2162,9 @@ local LEAD_COMMA = { yeah = true, yea = true, yep = true, yup = true, ya = true,
 -- typos fixed before anything else, so "thansk yhall" reads like "thanks yall"
 local PRE_TYPO = { lmafo = "lmao", darnk = "drank", somehwere = "somewhere", fogot = "forgot",
   diddnt = "didnt", ["youj're"] = "you're", thansk = "thanks", thnaks = "thanks", tahnks = "thanks", yhall = "yall",
-  ehre = "here", lo9oking = "looking", thakn = "thank", thnak = "thank" }
+  ehre = "here", lo9oking = "looking", thakn = "thank", thnak = "thank",
+  -- v0.32: speech-to-text mishearings (Decktation on the Steam Deck)
+  manna = "mana", chamois = "shammy", ogremar = "Orgrimmar", ogremeer = "Orgrimmar", ogremmar = "Orgrimmar" }
 -- "u died bro?" -> "You fell, comrade?"
 local ADDRESS_END = { bro = true, bruh = true, dude = true, buddy = true, mate = true, homie = true,
   friend = true, yall = true, ["y'all"] = true }
@@ -2217,7 +2220,7 @@ local NO_ANSWER_NEXT = { i = true, im = true, ["i'm"] = true, ive = true, ["i've
   ["i'll"] = true, no = true, nope = true, never = true, buddy = true, mate = true, pal = true, guys = true,
   yall = true, sadly = true, unfortunately = true, actually = true, really = true, wait = true }
 -- v0.26: "work" and "drop" are only nouns after "my", "the" and friends ("did it work?" stays)
-local NOUN_ONLY = { work = true, working = true, drop = true, drops = true }
+local NOUN_ONLY = { work = true, working = true, drop = true, drops = true, plan = true }
 local DET_BEFORE = { the = true, a = true, an = true, this = true, that = true, my = true, our = true,
   your = true, his = true, her = true, their = true, damn = true, dang = true, darn = true, big = true }
 -- v0.28: "go farm for mats" gathers, "the outskirts of the farm" is still a farm
@@ -2274,7 +2277,7 @@ local PLACES = { "great forge", "booty bay", "loch modan", "dun modr", "dun moro
   "tarren mill", "camp taurajo", "grom'gol", "kargath", "bloodhoof village", "hammerfall",
   "splintertree post", "zoram'gar", "freewind post", "sun rock retreat", "the sepulcher", "stonard",
   "gadgetzan", "everlook", "valley of strength", "valley of spirits", "valley of honor",
-  "valley of wisdom", "brill", "nagrand", "darkspear" }
+  "valley of wisdom", "brill", "nagrand", "darkspear", "ratchet" }
 table.sort(PLACES, function(a, b) return #a > #b end)
 -- v0.23: places people often type as two words or misspell
 local PLACE_FIX = { { "orgrimar", "Orgrimmar" }, { "ogrimmar", "Orgrimmar" }, { "ogrimar", "Orgrimmar" },
@@ -2287,7 +2290,35 @@ local PLACE_FIX = { { "orgrimar", "Orgrimmar" }, { "ogrimmar", "Orgrimmar" }, { 
   { "dun moroh", "Dun Morogh" }, { "south shore", "Southshore" }, { "descolace", "Desolace" }, { "desolice", "Desolace" },
   { "son of argul", "son of Arugal" }, { "argul", "Arugal" }, { "menthil harbor", "Menethil Harbor" }, { "menthil", "Menethil" },
   { "darnasas", "Darnassus" }, { "darnasis", "Darnassus" }, { "dead mines", "Deadmines" },
-  { "thousnd needles", "Thousand Needles" }, { "darnasus", "Darnassus" }, { "stormind", "Stormwind" }, { "stromwind", "Stormwind" }, { "gnomergan", "Gnomeregan" } }
+  { "thousnd needles", "Thousand Needles" }, { "darnasus", "Darnassus" }, { "stormind", "Stormwind" }, { "stromwind", "Stormwind" }, { "gnomergan", "Gnomeregan" },
+  -- v0.32: spell names and spoken forms
+  { "fairy fire", "Faerie Fire" }, { "faerie fire", "Faerie Fire" }, { "hearth stone", "hearthstone" },
+  { "ogre mar", "Orgrimmar" }, { "orgri mar", "Orgrimmar" } }
+
+-- v0.32: phrases that only fit some sentences (from a spoken Steam Deck session)
+local V32 = {
+  -- "we gotta go up on the wall" is not leaving; "gotta go, bye" is
+  goNext = { ["gotta go"] = true, ["ready to go"] = true, ["got to go"] = true },
+  goNextOk = { now = true, guys = true, all = true, everyone = true, yall = true, soon = true, bye = true,
+    friends = true, sorry = true, lol = true, man = true, bro = true, dude = true, ["for"] = true, sir = true },
+  -- "I have 10g on me" is not "rally to me"; a lone "on me" is
+  aloneOnly = { ["on me"] = true },
+  -- "it would let me know what I'm missing", "doing a good job"
+  prevKeep = { ["let me know"] = { would = true, will = true, could = true, should = true, might = true,
+    really = true, it = true, that = true, this = true, to = true },
+    ["good job"] = { a = true } },
+  -- "pull out my laptop" is not luring a mob
+  particleKeep = { pull = true, pulling = true, pulled = true },
+  particle = { out = true, up = true, over = true, ahead = true, through = true, together = true },
+  -- "they were really nice" -> "really lovely", not "really well struck"
+  niceAfter = { really = true, so = true, very = true, pretty = true, too = true, was = true, were = true,
+    is = true, are = true, be = true, look = true, looks = true, looked = true, seem = true, seems = true },
+  -- "should be pretty clear now" is not a question
+  modal = { should = true, could = true, would = true, can = true },
+  notAsk = { be = true, have = true, ["of"] = true },
+  -- "I know there's a guy there, but" trails off
+  trail = { but = true, ["and"] = true, ["or"] = true, because = true },
+}
 
 function R.Transform(text, db, chatType)
   db = db or RPChatDB
@@ -2384,9 +2415,22 @@ function R.Transform(text, db, chatType)
   local function doPhrase(from, to)
     if db.removed[from] then return end
     -- the result is stashed so the word pass below cannot rewrite it again
-    text = text:gsub("%f[%w']" .. ciPattern(from) .. "%f[^%w']", function(m)
+    local src = text
+    text = text:gsub("()(%f[%w']" .. ciPattern(from) .. ")%f[^%w']()", function(pos, m, after)
+      local before = src:sub(1, pos - 1)
+      local prev = before:match("([%a']+)%s*$")
+      local nx = src:sub(after):match("^%s+([%a']+)")
+      if V32.goNext[from] and nx and not V32.goNextOk[nx:lower()] then return nil end
+      if V32.aloneOnly[from] and not (before:find("^%s*$") and src:sub(after):find("^[%s%.!%?]*$")) then
+        return nil
+      end
+      if V32.prevKeep[from] and prev and V32.prevKeep[from][prev:lower()] then return stash(m) end
       local rep = pick(from, to)
       if not rep then return nil end
+      -- "okay, I think so" -> "Very well, the wind tells me so": "I" alone doesn't make a capital mid-sentence
+      if m:find("^I[%s']") and not (before:find("^%s*$") or before:find("[%.!%?]%s*$")) then
+        m = m:lower()
+      end
       return stash(matchCase(m, rep))
     end)
   end
@@ -2418,6 +2462,10 @@ function R.Transform(text, db, chatType)
         local pp = text:sub(1, pos - 1):match("([%a']+)%s+[%a']+%s*$")
         if pp and ASK_AUX[pp:lower()] then return nil end
       end
+    end
+    if V32.particleKeep[key] and db.custom[key] == nil and fileWords[key] == nil then
+      local nx = text:sub(after):match("^%s+([%a']+)")
+      if nx and V32.particle[nx:lower()] then return nil end
     end
     if VERB_ONLY[key] and db.custom[key] == nil and fileWords[key] == nil then
       local prev = text:sub(1, pos - 1):match("([%a']+)%s*$")
@@ -2506,7 +2554,8 @@ function R.Transform(text, db, chatType)
     if NICE_ADJ[key] and db.custom[key] == nil and fileWords[key] == nil and not db.removed[key] then
       -- "nice recovery" -> "fine recovery"; a lone "nice" stays an exclamation
       local nextWord = text:sub(after):match("^%s+([%w']+)")
-      if nextWord and not NOT_NOUN[nextWord:lower()] then
+      local prevWord = text:sub(1, pos - 1):match("([%a']+)%s*$")
+      if (nextWord and not NOT_NOUN[nextWord:lower()]) or (prevWord and V32.niceAfter[prevWord:lower()]) then
         local st = STYLES[db.style] or STYLES.gnome
         rep = NICE_ADJ_BY_STYLE[db.style] or NICE_ADJ_BY_STYLE[st.base or ""] or "fine"
       end
@@ -2562,6 +2611,8 @@ function R.Transform(text, db, chatType)
   text = text:gsub(",+%s*$", "")
   -- v0.28: "*grins*. As do I." -> "*grins* As do I."
   text = text:gsub("(%*[%a][^%*]-%*)%.(%s)", "%1%2")
+  -- v0.32: "hmm, it broke" -> "*strokes chin thoughtfully* It broke"
+  text = text:gsub("^(%*[%a][^%*]-%*),(%s)", "%1%2")
 
   -- emotes read "Name waves.", so their first letter stays lower case
   if db.capitalize and chatType ~= "EMOTE" then
@@ -2574,7 +2625,11 @@ function R.Transform(text, db, chatType)
   if db.punctuate and text:find("%a") and not text:find("[%.!%?%*%)%]\"'/]$")
      and not text:find("|[rhtak]$") then
     local exclaim = opening == "what" and saidWhatA
-    if exclaim then text = text .. "!"
+    local lastWord = (lastSentence:match("([%a']+)%s*$") or ""):lower()
+    local _, nWords = lastSentence:gsub("[%a']+", "")
+    if V32.trail[lastWord] and nWords >= 3 then text = text .. "..."
+    elseif V32.modal[opening] and V32.notAsk[second] then text = text .. "."
+    elseif exclaim then text = text .. "!"
     elseif (QUESTION[opening] and not ((opening == "was" or opening == "were")
         and (second == "about" or second == "just" or second == "going" or second == "gonna" or second == "trying")))
       or (QUESTION_IF_WHO[opening] and WHO[second]) or QUESTION_ALWAYS[opening]
