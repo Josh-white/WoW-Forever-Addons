@@ -7,7 +7,7 @@
 --   Alerts    items you sell whose auction price is well above or below what you usually get
 --   Mailbox   one panel beside the mailbox: what sold and came back since your last visit, your
 --             earnings and lost deposits (the old MailRecap, now part of Coinwise), and a
---             restock list: what sold out and how many you still have
+--             restock list. Its full view leads with what to do: vendor, post, bank trip, farm
 --   Tooltips  a couple of Coinwise lines on items you sell; chat notes at login; minimap button
 --
 -- Sales, returns and prices come from Goldwright (GoldwrightDB.ledger and its price data), only read.
@@ -1579,63 +1579,190 @@ local function fillCompact(rows)
   sectionH = -y + 30
 end
 
-function fillMail()
-  local m = getModel()
-  local rows = CW.Restock()
-  if not db.mailFull then return fillCompact(rows) end
-  mail.summary:Hide(); mail.div:Show(); mail.head:Show()
-  mail.week:Show(); mail.sub:Show()
-  local wk = earnedSince(weekStart(now()))
-  mail.week:SetText("This week so far  " .. money(wk) .. "   " .. DIM .. "today " .. money(earnedSince(todayStart()), true) .. "|r")
-  local shown = 0
-  for i, r in ipairs(mail.rows) do
-    local x = rows[i]
-    if x then
-      shown = i
-      r.a:SetText(itemText(x.name))
-      if x.listed == 0 then r.tag:SetText(GOLD .. "SOLD OUT|r")
-      elseif x.listed then r.tag:SetText(GREEN .. x.listed .. " still listed|r")
-      else r.tag:SetText(DIM .. money(x.week, true) .. "|r") end
-      local have = {}
-      if x.bags > 0 then have[#have + 1] = "bags " .. x.bags end
-      if x.bank > 0 then have[#have + 1] = "bank " .. x.bank end
-      r.b:SetText(#have > 0 and table.concat(have, " · ") or (ORANGE .. "none left|r"))
-      r.c:SetText(x.price and (x.bags + x.bank > 0 and ("post at " .. money(x.price, true)) or ("AH " .. money(x.price, true))) or "")
-      for _, k in ipairs({ "a", "tag", "b", "c", "sep" }) do r[k]:Show() end
+-- Full view, action first: what came back and the restock list merged into one list per item,
+-- grouped by what to do next (vendor, post from bags, bank trip, farm), then this mail's sales and
+-- the totals in a line each. list/when: the mail events shown (this visit, or the last for /recap).
+local TEAL = "|cff5fd0e6"
+local GROUP_ROWS = 6 -- items per group before "+N more"
+local pool = {}      -- one left/right text pair and a rule per line, made as needed
+
+local function poolLine(i)
+  local p = pool[i]
+  if not p then
+    p = { l = text(mail, 12, C_WHITE, "LEFT", true), r = text(mail, 12, C_WHITE, "RIGHT") }
+    p.rule = mail:CreateTexture(nil, "ARTWORK")
+    p.rule:SetColorTexture(1, 1, 1, 0.08)
+    p.rule:SetHeight(1)
+    pool[i] = p
+  end
+  return p
+end
+
+local function hidePool(from)
+  for i = from, #pool do pool[i].l:Hide(); pool[i].r:Hide(); pool[i].rule:Hide() end
+end
+
+local function fillAction(rows, list, when)
+  for _, r in ipairs(mail.rows) do
+    for _, k in ipairs({ "a", "tag", "b", "c", "sep" }) do r[k]:Hide() end
+  end
+  mail.week:Hide(); mail.sub:Hide(); mail.summary:Hide(); mail.head:Hide(); mail.div:Hide()
+  mail.alert:Hide(); mail.when:Hide()
+  local p = CoinwiseRecap.Plan(list or {})
+  local lines = {}
+  local function add(l, r, head) lines[#lines + 1] = { l = l, r = r, head = head } end
+  local function m(c, color) return (color or "") .. money(c, true) .. (color and "|r" or "") end
+  local function net(v) return v < 0 and m(v, RED) or m(v, GREEN) end
+
+  -- what came back and what's in stock, merged by item: nothing shows twice
+  local byName, seen = {}, {}
+  for _, x in ipairs(rows) do byName[x.name:lower()] = x end
+  local vendor, post, bank, farm = {}, {}, {}, {}
+  for _, x in ipairs(p.back) do
+    local k = x.name:lower()
+    seen[k] = true
+    if x.act == "vendor" then
+      local l = WHITE .. x.name .. "|r" .. (x.tries and (DIM .. "  never sold in " .. x.tries .. " tries|r") or "")
+      local lost = x.lost > 0 and (DIM .. "lost " .. money(x.lost, true) .. " · |r") or ""
+      vendor[#vendor + 1] = { l, lost .. (x.vendor and ("vendor " .. money(x.vendor, true)) or (RED .. "vendor it|r")) }
     else
-      for _, k in ipairs({ "a", "tag", "b", "c", "sep" }) do r[k]:Hide() end
+      local st = byName[k]
+      local bags = st and st.bags or select(1, count(x.name))
+      local note = {}
+      if bags > 0 then note[#note + 1] = tostring(bags) end
+      note[#note + 1] = "came back"
+      if st and st.listed and st.listed > 0 then note[#note + 1] = st.listed .. " up" end
+      local price = x.price or (st and st.price)
+      post[#post + 1] = { WHITE .. x.name .. "|r  " .. DIM .. table.concat(note, " · ") .. "|r",
+        price and (m(price, GREEN) .. (x.stale and (DIM .. " (old)|r") or "")) or (DIM .. "no price|r") }
     end
   end
-  if shown == 0 then
-    mail.rows[1].a:SetText(DIM .. "Nothing sold in the last 7 days.|r"); mail.rows[1].a:Show()
-    shown = 1
+  for _, x in ipairs(rows) do
+    local k = x.name:lower()
+    if not seen[k] then
+      local up = (x.listed and x.listed > 0) and (" · " .. x.listed .. " up") or ""
+      if x.bags > 0 then
+        post[#post + 1] = { WHITE .. x.name .. "|r  " .. DIM .. x.bags .. (x.bank > 0 and (" +" .. x.bank .. " bank") or "") .. up .. "|r",
+          x.price and m(x.price, GREEN) or "" }
+      elseif x.bank > 0 then
+        bank[#bank + 1] = { WHITE .. x.name .. "|r  " .. DIM .. x.bank .. up .. "|r", x.price and m(x.price, GREEN) or "" }
+      else
+        farm[#farm + 1] = { WHITE .. x.name .. "|r  " .. DIM .. "keeps selling, none left|r",
+          x.price and (DIM .. "AH " .. money(x.price, true) .. "|r") or "" }
+      end
+    end
   end
-  local y = -74 - shown * 36 - 6
-  local a = CW.Alerts()
-  local top = a.up[1]
+  local alert = {}
+  local okA, a = pcall(CW.Alerts)
+  local top = okA and a and a.up[1]
   if top then
-    mail.alert:SetText(string.format("%sPrice alert|r  %s is %s%+d%%|r on the AH (%s). %s.", GREEN, itemText(top.name), GREEN,
-      math.floor(top.change * 100 + 0.5), money(top.now, true), top.todo:gsub("^%l", string.upper)))
-    mail.alert:ClearAllPoints(); mail.alert:SetPoint("TOPLEFT", 12, y); mail.alert:Show()
-    y = y - mail.alert:GetStringHeight() - 8
-  else
-    mail.alert:Hide()
+    local pct = string.format("%s%+d%%|r · %s", TEAL, math.floor(top.change * 100 + 0.5), money(top.now, true))
+    if top.bags + top.bank == 0 then
+      table.insert(farm, 1, { WHITE .. top.name .. "|r  " .. DIM .. "you have none|r", pct })
+    else
+      alert[1] = { WHITE .. top.name .. "|r  " .. DIM .. top.todo .. "|r", pct }
+    end
   end
-  local t = CW.Times()
-  if t.n >= 15 then
-    mail.when:SetText("Your sales come most " .. (t.weekendShare >= 0.45 and "on weekends, " or "") .. BLOCK_LONG[t.topBlock] ..
-      (t.cur.state == "slow" and ". Now is slow." or t.cur.state == "busy" and ". Now is a good time." or "."))
-    mail.when:ClearAllPoints(); mail.when:SetPoint("TOPLEFT", 12, y); mail.when:Show()
-    y = y - mail.when:GetStringHeight() - 8
-  else
-    mail.when:Hide()
+
+  -- the top: this mail in two lines, then the count of each thing to do
+  if when then add(DIM .. "Last mailbox visit, " .. ago(math.max(60, now() - when)) .. " ago|r") end
+  local today = p.tracked and ("Net today " .. net(p.earned[1] - p.lost[1])) or ("Today " .. m(p.earned[1], GREEN))
+  if p.soldCount > 0 then
+    add(GOLD .. "Sold|r " .. p.soldCount .. " for " .. m(p.soldNet, GREEN),
+      p.depBack > 0 and (DIM .. "+" .. money(p.depBack, true) .. " deposits back|r") or nil)
   end
+  if #p.back > 0 then
+    add(GOLD .. "Came back|r " .. #p.back .. (p.backLost > 0 and (", lost " .. m(p.backLost, RED)) or ""), today)
+  elseif p.soldCount > 0 then
+    lines[#lines].r = lines[#lines].r or today
+  else
+    add(DIM .. "No new sales or returns.|r", today)
+  end
+  local todo = {}
+  local function count_(n, color, word) if n > 0 then todo[#todo + 1] = color .. word .. " " .. n .. "|r" end end
+  count_(#vendor, RED, "Vendor"); count_(#post, GREEN, "Post"); count_(#bank, GOLD, "Bank trip")
+  count_(#farm, TEAL, "Farm"); count_(#alert, TEAL, "Alert")
+  add(#todo > 0 and table.concat(todo, DIM .. "  ·  |r") or (DIM .. "Nothing to vendor, post or restock.|r"))
+
+  local function section(title, color, note, items)
+    if #items == 0 then return end
+    add(color .. title .. "|r", note and (DIM .. note .. "|r") or nil, true)
+    for i = 1, math.min(GROUP_ROWS, #items) do add(items[i][1], items[i][2]) end
+    if #items > GROUP_ROWS then add(DIM .. "+" .. (#items - GROUP_ROWS) .. " more|r") end
+  end
+  section("VENDOR NOW", RED, "costs more to list than it pays", vendor)
+  section("POST FROM BAGS", GREEN, "post at", post)
+  section("BANK TRIP", GOLD, "in your bank", bank)
+  section("FARM", TEAL, nil, farm)
+  section("PRICE ALERT", TEAL, nil, alert)
+
+  if #p.sold > 0 then
+    local names = {}
+    for i = 1, math.min(3, #p.sold) do names[i] = WHITE .. p.sold[i].name .. "|r " .. money(p.sold[i].net, true) end
+    add(DIM .. "SOLD THIS MAIL|r", nil, true)
+    add(table.concat(names, DIM .. " · |r") .. (#p.sold > 3 and (DIM .. " · +" .. (#p.sold - 3) .. " more|r") or ""))
+  end
+  local okT, t = pcall(CW.Times)
+  local busy = okT and t and t.n >= 15 and ("busiest " .. (t.weekendShare >= 0.45 and "weekends, " or "") .. BLOCK_LONG[t.topBlock]) or nil
+  local mon = date("%b")
+  if p.tracked then
+    add(DIM .. "AFTER DEPOSITS|r", busy and (DIM .. busy .. "|r") or nil, true)
+    add("Today " .. net(p.earned[1] - p.lost[1]) .. DIM .. "  ·  |r7 days " .. net(p.earned[2] - p.lost[2]) ..
+      DIM .. "  ·  |r" .. mon .. " " .. net(p.earned[3] - p.lost[3]))
+  else
+    add(DIM .. "EARNED|r", busy and (DIM .. busy .. "|r") or nil, true)
+    add("Today " .. m(p.earned[1], GREEN) .. DIM .. "  ·  |r7 days " .. m(p.earned[2], GREEN) ..
+      DIM .. "  ·  |r" .. mon .. " " .. m(p.earned[3], GREEN))
+  end
+
+  -- lay the lines out: left text wraps beside the right-hand figure
+  local y = -6
+  for i, ln in ipairs(lines) do
+    local pl = poolLine(i)
+    if ln.head then
+      y = y - 6
+      pl.rule:ClearAllPoints(); pl.rule:SetPoint("TOPLEFT", 10, y); pl.rule:SetPoint("TOPRIGHT", -10, y); pl.rule:Show()
+      y = y - 6
+    else
+      pl.rule:Hide()
+    end
+    pl.r:SetText(ln.r or "")
+    local rw = ln.r and (pl.r:GetStringWidth() + 10) or 0
+    pl.r:ClearAllPoints(); pl.r:SetPoint("TOPRIGHT", -12, y); pl.r:SetShown(ln.r ~= nil)
+    pl.l:SetWidth(MAIL_W - 24 - rw)
+    pl.l:SetText(ln.l)
+    pl.l:ClearAllPoints(); pl.l:SetPoint("TOPLEFT", 12, y); pl.l:Show()
+    y = y - math.max(pl.l:GetStringHeight(), 13) - 4
+  end
+  hidePool(#lines + 1)
   mail.more:SetText("Show less")
-  mail.more:ClearAllPoints(); mail.more:SetPoint("TOPLEFT", 12, y - 2)
+  mail.more:ClearAllPoints(); mail.more:SetPoint("TOPLEFT", 12, y - 6)
   mail.open:ClearAllPoints()
   mail.open:SetPoint("LEFT", mail.more, "RIGHT", 6, 0)
-  mail:SetHeight(-y + 34)
-  sectionH = -y + 30
+  mail:SetHeight(-y + 38)
+  sectionH = -y + 34
+end
+
+-- The mail list the panel shows: this visit's, or the last visit's for /recap away from the mailbox.
+local function recapSource(lastVisit)
+  local R = CoinwiseRecap
+  if not R then return {}, nil end
+  if lastVisit then
+    local rdb = R.DB()
+    local last = rdb.last
+    local hk = R.HouseKey()
+    if last and last.list and (rdb.allRealms or not hk or last.hk == hk) then return last.list, last.at end
+    return {}, nil
+  end
+  return visit.list, nil
+end
+
+-- src: { list, when } when the recap is on, so the full view leads with this mail; nil leaves it out.
+function fillMail(src)
+  hidePool(1)
+  local rows = CW.Restock()
+  if not db.mailFull then return fillCompact(rows) end
+  return fillAction(rows, src and src[1], src and src[2])
 end
 
 -- Stack the parts: recap text, then the restock section, and size the panel.
@@ -1690,7 +1817,8 @@ function showBox(lastVisit)
   local restockOn = db.mail ~= false
   if not (recapOn or restockOn) then return end
   if not box then buildMail() end
-  if recapOn then
+  local action = db.mailFull and restockOn and CoinwiseRecap and CoinwiseRecap.Plan
+  if recapOn and not action then
     local ok, t = pcall(recapText, lastVisit)
     box.recap:SetText(ok and t or ("error: " .. tostring(t)))
     box.recap:Show()
@@ -1698,7 +1826,8 @@ function showBox(lastVisit)
     box.recap:Hide()
   end
   if restockOn then
-    local ok, err = pcall(fillMail)
+    local src = recapOn and { recapSource(lastVisit) } or nil
+    local ok, err = pcall(fillMail, src)
     if ok then mail:Show() else mail:Hide(); print("|cffffd200Coinwise|r error: " .. tostring(err)) end
   else
     mail:Hide()

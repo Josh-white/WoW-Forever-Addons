@@ -400,70 +400,70 @@ local function totals(perItem)
   return earned, lost
 end
 
--- What one item has done overall, with its deposits, as a line under it in "Came back unsold";
--- nil when nothing has been noted about its deposits yet.
-local function depositLine(pi, qty)
+-- What one item has done overall with its deposits, as data: why = "never" (never sold, deposits
+-- already cost more than a vendor pays), "next" (one more unsold try would), "nosales", "behind"
+-- (sold, but deposits cost more), "edge" (one more unsold try puts you behind) or "ahead".
+-- sell = true when the advice is to vendor it. nil when nothing has been noted about its deposits yet.
+local function verdict(pi, qty)
   if not (pi and pi.lost > 0) then return nil end
-  local net = pi.sold - pi.lost
   local each = vendorPrice(pi.id)
-  local vendor = each and each > 0 and each * (qty or 1) or nil
-  local vendorText = vendor and (", a vendor pays " .. money(vendor)) or ""
-  local nextDep = pi.nextDep or 0
+  local v = { lost = pi.lost, sold = pi.sold, net = pi.sold - pi.lost, sales = pi.sales, nextDep = pi.nextDep or 0,
+    vendor = each and each > 0 and each * (qty or 1) or nil }
   if pi.sales == 0 then
-    if vendor and pi.lost >= vendor then
-      return string.format("%sdeposits lost %s and it never sold%s: vendor it|r", RED, money(pi.lost), vendorText), true
-    end
-    -- One listing early: if the next post also comes back, the deposits will have cost more than a vendor pays.
-    if vendor and nextDep > 0 and pi.lost + nextDep >= vendor then
-      return string.format("%sdeposits lost %s, one more try costs %s and a vendor pays %s: vendor it now|r", RED,
-        money(pi.lost), money(nextDep), money(vendor)), true
-    end
-    return string.format("%sdeposits lost so far %s, no sales yet%s|r", GREY, money(pi.lost), vendorText)
-  end
-  if net < 0 then
-    return string.format("%ssold %s but lost %s in deposits: vendor it%s|r", RED, money(pi.sold),
-      money(pi.lost), vendorText), true
-  end
-  if nextDep > 0 and net - nextDep < 0 then
-    return string.format("%ssold %s, deposits lost %s: one more unsold try puts you behind, vendor it|r", RED,
-      money(pi.sold), money(pi.lost)), true
-  end
-  return string.format("%ssold %s, deposits lost %s, so %s|r%s ahead|r", GREY, money(pi.sold), money(pi.lost), GREEN, money(net))
+    if v.vendor and v.lost >= v.vendor then v.why, v.sell = "never", true
+    elseif v.vendor and v.nextDep > 0 and v.lost + v.nextDep >= v.vendor then v.why, v.sell = "next", true
+    else v.why = "nosales" end
+  elseif v.net < 0 then v.why, v.sell = "behind", true
+  elseif v.nextDep > 0 and v.net - v.nextDep < 0 then v.why, v.sell = "edge", true
+  else v.why = "ahead" end
+  return v
 end
 
-local function build(list, when)
-  local lines = {}
-  local function add(s) lines[#lines + 1] = s end
-
-  local depBack, depLost, perItem, tracked = {}, {}, {}, false
-  do
-    local ok, a, b, c, d = pcall(depositBook)
-    if ok then depBack, depLost, perItem, tracked = a, b, c, d end
+-- The same verdict as a line under the item in "Came back unsold" (the /recap text).
+local function depositLine(pi, qty)
+  local v = verdict(pi, qty)
+  if not v then return nil end
+  local vendorText = v.vendor and (", a vendor pays " .. money(v.vendor)) or ""
+  if v.why == "never" then
+    return string.format("%sdeposits lost %s and it never sold%s: vendor it|r", RED, money(v.lost), vendorText), true
+  elseif v.why == "next" then
+    -- One listing early: if the next post also comes back, the deposits will have cost more than a vendor pays.
+    return string.format("%sdeposits lost %s, one more try costs %s and a vendor pays %s: vendor it now|r", RED,
+      money(v.lost), money(v.nextDep), money(v.vendor)), true
+  elseif v.why == "nosales" then
+    return string.format("%sdeposits lost so far %s, no sales yet%s|r", GREY, money(v.lost), vendorText)
+  elseif v.why == "behind" then
+    return string.format("%ssold %s but lost %s in deposits: vendor it%s|r", RED, money(v.sold),
+      money(v.lost), vendorText), true
+  elseif v.why == "edge" then
+    return string.format("%ssold %s, deposits lost %s: one more unsold try puts you behind, vendor it|r", RED,
+      money(v.sold), money(v.lost)), true
   end
-  local backTotal = 0
+  return string.format("%ssold %s, deposits lost %s, so %s|r%s ahead|r", GREY, money(v.sold), money(v.lost), GREEN, money(v.net))
+end
 
-  -- sold, grouped by item
-  local sold, soldOrder, soldNet, soldCount = {}, {}, 0, 0
-  -- expired, grouped by item, doubled lines counted once
-  local back, backOrder, lastBack = {}, {}, {}
+-- This mail's events grouped by item: sold (best first) and what came back, with their deposits.
+local function group(list, depBack, depLost)
+  local g = { sold = {}, soldNet = 0, soldCount = 0, backTotal = 0, back = {} }
+  local sold, back, lastBack = {}, {}, {}
   for _, e in ipairs(list) do
     if e.kind == "sold" then
       local x = sold[e.item]
       if not x then
         x = { name = e.item, qty = 0, net = 0, n = 0 }
         sold[e.item] = x
-        soldOrder[#soldOrder + 1] = x
+        g.sold[#g.sold + 1] = x
       end
       local net = (e.money or 0) - (e.cut or 0)
       x.qty, x.net, x.n = x.qty + (e.qty or 1), x.net + net, x.n + 1
-      soldNet, soldCount = soldNet + net, soldCount + 1
-      backTotal = backTotal + (depBack[evKey(e.kind, e.t, e.qty, e.item)] or 0)
+      g.soldNet, g.soldCount = g.soldNet + net, g.soldCount + 1
+      g.backTotal = g.backTotal + (depBack[evKey(e.kind, e.t, e.qty, e.item)] or 0)
     elseif e.kind == "expired" or e.kind == "cancelled" then
       local x = back[e.item]
       if not x then
         x = { name = e.item, n = 0, qty = 0, lost = 0, cancelled = true }
         back[e.item] = x
-        backOrder[#backOrder + 1] = x
+        g.back[#g.back + 1] = x
       end
       if e.kind == "expired" then x.cancelled = false end
       x.qty = math.max(x.qty, e.qty or 1)
@@ -473,11 +473,33 @@ local function build(list, when)
       lastBack[e.item] = e.t or 0
     end
   end
+  table.sort(g.sold, function(a, b) return a.net > b.net end)
+  -- only what expired: a cancelled auction was your own choice
+  local expired = {}
+  for _, x in ipairs(g.back) do
+    if not x.cancelled then expired[#expired + 1] = x end
+  end
+  g.expired = expired
+  return g
+end
+
+local function deposits()
+  local ok, a, b, c, d = pcall(depositBook)
+  if ok then return a, b, c, d end
+  return {}, {}, {}, false
+end
+
+local function build(list, when)
+  local lines = {}
+  local function add(s) lines[#lines + 1] = s end
+
+  local depBack, depLost, perItem, tracked = deposits()
+  local g = group(list, depBack, depLost)
+  local soldOrder, soldNet, soldCount, backTotal = g.sold, g.soldNet, g.soldCount, g.backTotal
 
   if when then add(GREY .. "Last mailbox visit, " .. ago(math.max(60, now() - when)) .. " ago|r") end
 
   if #soldOrder > 0 then
-    table.sort(soldOrder, function(a, b) return a.net > b.net end)
     add(string.format("%sSold:|r %d sale%s for %s%s|r%s", GOLD, soldCount, soldCount == 1 and "" or "s", GREEN, money(soldNet),
       backTotal > 0 and string.format("  %s+ %s deposits back|r", GREY, money(backTotal)) or ""))
     for i = 1, math.min(MAX_ROWS, #soldOrder) do
@@ -487,10 +509,7 @@ local function build(list, when)
     if #soldOrder > MAX_ROWS then add(GREY .. "  +" .. (#soldOrder - MAX_ROWS) .. " more items|r") end
   end
 
-  local expiredOnly = {}
-  for _, x in ipairs(backOrder) do
-    if not x.cancelled then expiredOnly[#expiredOnly + 1] = x end
-  end
+  local expiredOnly = g.expired
   if #expiredOnly > 0 then
     if #lines > 0 then add(" ") end
     add(string.format("%sCame back unsold:|r %d item%s", GOLD, #expiredOnly, #expiredOnly == 1 and "" or "s"))
@@ -578,8 +597,9 @@ local function inbox()
   return out
 end
 
--- Price only: "repost at 1s 40c" (or nil).
-local function repostShort(name)
+-- What to repost one at: undercut the lowest listing, else the usual price. Second value: the
+-- prices are over 6 hours old.
+local function repostPrice(name)
   local key = keyFor(name)
   if not key then return nil end
   local ok, data = pcall(GW.ItemData, key)
@@ -592,7 +612,14 @@ local function repostShort(name)
   if not d then return nil end
   local p = d.min and d.min > 0 and (GW.UndercutPrice and GW.UndercutPrice(d.min) or math.max(1, d.min - 1))
     or d.avg7 or d.avg30 or d.mv
-  return p and p > 0 and (GREEN .. "repost at " .. money(p) .. "|r" .. GREY .. " each|r") or nil
+  if not (p and p > 0) then return nil end
+  return p, (d.at and now() - d.at > 6 * 3600) or false
+end
+
+-- Price only: "repost at 1s 40c" (or nil).
+local function repostShort(name)
+  local p = repostPrice(name)
+  return p and (GREEN .. "repost at " .. money(p) .. "|r" .. GREY .. " each|r") or nil
 end
 
 -- One line per letter, then one summary line.
@@ -642,6 +669,41 @@ local function short(mailList)
   return table.concat(lines, "\n")
 end
 
+---------------------------------------------------------------------------
+-- the action-first panel: the same facts as build(), as data Coinwise.lua lays out by what to do
+---------------------------------------------------------------------------
+
+-- sold: { name, qty, net } best first; back: what came back unsold, each with act = "vendor"
+-- (vendor = what a vendor pays, tries = returns when it never sold) or "repost" (price, stale, ahead).
+local function plan(list)
+  local depBack, depLost, perItem, tracked = deposits()
+  local g = group(list or {}, depBack, depLost)
+  local out = { soldCount = g.soldCount, soldNet = g.soldNet, depBack = g.backTotal, sold = g.sold,
+    back = {}, backLost = 0, tracked = tracked }
+  for _, x in ipairs(g.expired) do
+    local pi = perItem[x.name:lower()]
+    local item = { name = x.name, qty = x.qty, stacks = x.n, lost = x.lost }
+    out.backLost = out.backLost + x.lost
+    local v = verdict(pi, x.qty)
+    local sales, returns = history(x.name)
+    if v and v.sell then
+      item.act, item.vendor = "vendor", v.vendor
+    elseif sales == 0 and returns >= VENDOR_AFTER then
+      local each = vendorPrice(pi and pi.id or x.name)
+      item.act, item.tries = "vendor", returns
+      item.vendor = each and each > 0 and each * x.qty or nil
+    else
+      item.act = "repost"
+      item.price, item.stale = repostPrice(x.name)
+      if v and v.why == "ahead" then item.ahead = v.net end
+    end
+    out.back[#out.back + 1] = item
+  end
+  out.earned, out.lost = totals(perItem)
+  out.where = (db and db.allRealms) and "all realms" or houseLabel()
+  return out
+end
+
 -- the items that lost the most in deposits this month, for /recap lost
 local function lostThisMonth()
   local _, _, perItem, tracked = depositBook()
@@ -688,6 +750,7 @@ CoinwiseRecap = {
   Build = function(list, when) return build(list, when) end,
   Inbox = function() return inbox() end,
   Short = function(mailList) return short(mailList) end,
+  Plan = function(list) return plan(list) end,
   Lost = lostThisMonth,
   Money = money,
   HouseKey = houseKey,
