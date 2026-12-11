@@ -9,7 +9,9 @@ Coinwise reads the sales record that **Goldwright** keeps (it never changes it) 
 - **Alerts**: items listed on the AH well below your usual sale price.
 - **Mailbox panel**: opens with the mailbox and shows what sold and what came back in this mail,
   today's and this week's earnings, and anything worth reposting. **Show more** gives the full
-  recap: totals, auction deposits lost on expired or cancelled listings, and a restock list.
+  view, action first: one line per item, grouped by what to do next (**Vendor now**, **Post from
+  bags**, **Bank trip**, **Farm**), then this mail's sales and your totals after lost auction
+  deposits in a line each. An item that came back unsold and is also on the restock list shows once.
   (This used to be the separate MailRecap add-on, which is now built in. If you had MailRecap,
   Coinwise copies its history over and turns the old add-on off for you.)
 - A reminder when your auction prices are old and it's time for a fresh Goldwright scan.
