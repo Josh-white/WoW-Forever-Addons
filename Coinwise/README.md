@@ -8,7 +8,9 @@ Coinwise reads the sales record that **Goldwright** keeps (it never changes it) 
 - **Best Time**: a heatmap of when your auctions sell.
 - **Alerts**: items listed on the AH well below your usual sale price.
 - **Mailbox panel**: opens with the mailbox and shows what sold and what came back in this mail,
-  today's and this week's earnings, and anything worth reposting. **Show more** gives the full
+  whether to repost or vendor each item that came back, and today's and this week's earnings
+  (after lost auction deposits, once Coinwise has seen you post). The short view and **Show more**
+  count sales and make the vendor-or-repost call the same way, so their figures always agree. **Show more** gives the full
   view, action first: one line per item, grouped by what to do next (**Vendor now**, **Post from
   bags**, **Bank trip**, **Farm**), then this mail's sales and your totals after lost auction
   deposits in a line each. An item that came back unsold and is also on the restock list shows once.
