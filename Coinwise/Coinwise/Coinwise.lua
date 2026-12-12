@@ -8,6 +8,8 @@
 --   Mailbox   one panel beside the mailbox: what sold and came back since your last visit, your
 --             earnings and lost deposits (the old MailRecap, now part of Coinwise), and a
 --             restock list. Its full view leads with what to do: vendor, post, bank trip, farm
+--   Sell list the mailbox's Vendor now items, remembered: at a merchant a panel lists them with what
+--             they sell for, and "Sell these" sells them after you confirm
 --   Tooltips  a couple of Coinwise lines on items you sell; chat notes at login; minimap button
 --
 -- Sales, returns and prices come from Goldwright (GoldwrightDB.ledger and its price data), only read.
@@ -19,7 +21,8 @@
 --
 -- /cw            open or close the window        /cw report|farm|time|alerts   open a tab
 -- /cw all|here   count every realm / only this one
--- /cw mail on|off, /cw tips on|off, /cw chat on|off, /cw button on|off
+-- /cw mail on|off, /cw tips on|off, /cw chat on|off, /cw button on|off, /cw sell on|off
+-- /cw sell       the sell list in chat; /cw sell clear empties it
 -- /recap         the mailbox panel again; /recap off|on, /recap lost, /recap all|here
 
 local ADDON = ...
@@ -1471,6 +1474,7 @@ local box         -- the mailbox panel itself: recap on top, restock below
 local fillMail, layoutBox, showBox  -- defined below; the "Show list" button uses them
 local sectionH = 0
 local visit = { open = false, shut = false, list = {}, shown = false, mail = {}, seen = {} }  -- this mailbox visit
+local SL = { rows = {}, seen = {}, glows = {}, open = false, busy = false, shut = false } -- the sell list (below)
 
 local function closeBox()
   if box then box:Hide() end
@@ -1849,11 +1853,18 @@ end
 
 -- New mail read: add it to this visit's list and redraw in place.
 local function refreshVisit()
+  if visit.open and visit.shut and CoinwiseRecap then
+    -- the panel was closed for this visit: the sell list still takes in the new mail
+    local ok, list = pcall(CoinwiseRecap.NewEvents)
+    if ok and list then pcall(SL.Note, list) end
+    return
+  end
   if not (visit.open and not visit.shut and CoinwiseRecap) then return end
   collectInbox()
   local ok, list = pcall(CoinwiseRecap.NewEvents)
   if ok and list then
     visit.list = list
+    pcall(SL.Note, list)
     local rdb = CoinwiseRecap.DB()
     if #list > 0 then rdb.last = { at = now(), list = list, hk = CoinwiseRecap.HouseKey() } end
   end
@@ -1982,6 +1993,444 @@ function Coinwise_OnCompartmentLeave()
 end
 
 ---------------------------------------------------------------------------
+-- sell list: the mailbox's "Vendor now" items, kept for the next merchant
+---------------------------------------------------------------------------
+-- Each mailbox visit adds what Coinwise says to vendor (the same call as Vendor now, made in
+-- Recap.lua) to this character's list. At a merchant a small panel beside the vendor names each
+-- item and what it sells for, the items glow in the default bags (and get a tooltip line, which bag
+-- add-ons show too), and "Sell these" sells them after you confirm. Only items on the list are
+-- ever sold, and never a quest item or one a vendor won't buy. An item drops off once it's sold
+-- (by the button or by hand), when no vendor will buy it, or a week after it was last added if it
+-- isn't in your bags.
+
+do
+  local KEEP = 7 * 86400
+  local GAP = 0.25     -- seconds between two sales
+  local ROWS = 10      -- items shown before "+N more"
+  local SELL_W = 300
+  local QUEST = (Enum and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
+  local numSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+  local useItem = (C_Container and C_Container.UseContainerItem) or UseContainerItem
+
+  local function charKey()
+    local n = UnitName and UnitName("player") or "?"
+    local r = GetRealmName and GetRealmName() or "?"
+    return n .. "-" .. r
+  end
+
+  -- this character's list: [lower name] = { name, id, qty, each = vendor copper per item, at }
+  function SL.List(create)
+    if not db then return nil end
+    local k = charKey()
+    if create then
+      db.sellList = db.sellList or {}
+      db.sellList[k] = db.sellList[k] or {}
+    end
+    return db.sellList and db.sellList[k]
+  end
+
+  function SL.Count()
+    local n = 0
+    for _ in pairs(SL.List() or {}) do n = n + 1 end
+    return n
+  end
+
+  function SL.Has(name)
+    local list = SL.List()
+    return list and name and list[name:lower()] ~= nil
+  end
+
+  -- At the start of a mailbox visit: what the list holds before this visit's mail is read, so the
+  -- panel redrawing many times in one visit doesn't count the same returned item twice.
+  function SL.VisitStart()
+    local base = {}
+    for k, e in pairs(SL.List() or {}) do base[k] = e.qty or 1 end
+    visit.sellBase = base
+  end
+
+  -- After mail is read: add this visit's vendor items (list = the mail events the panel shows).
+  function SL.Note(list)
+    if db.sell == false or not (CoinwiseRecap and CoinwiseRecap.Plan) then return end
+    local p = CoinwiseRecap.Plan(list or {})
+    local items, base = nil, visit.sellBase or {}
+    for _, x in ipairs(p.back or {}) do
+      if x.act == "vendor" and x.name then
+        items = items or SL.List(true)
+        local k, qty = x.name:lower(), math.max(1, x.qty or 1)
+        local e = items[k] or { name = x.name }
+        e.id = e.id or x.id
+        e.qty = (base[k] or 0) + qty
+        if x.vendor and x.vendor > 0 then e.each = math.floor(x.vendor / qty + 0.5) end
+        e.at = now()
+        items[k] = e
+      end
+    end
+  end
+
+  local function slotInfo(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+      local i = C_Container.GetContainerItemInfo(bag, slot)
+      if not (i and i.hyperlink) then return nil end
+      return { link = i.hyperlink, count = i.stackCount or 1, locked = i.isLocked, noValue = i.hasNoValue }
+    elseif GetContainerItemInfo then
+      local _, n, locked, _, _, _, link, _, noValue = GetContainerItemInfo(bag, slot)
+      if not link then return nil end
+      return { link = link, count = n or 1, locked = locked, noValue = noValue }
+    end
+  end
+
+  -- Where each listed item sits in your bags, and which stacks "Sell these" would sell: whole
+  -- stacks only, never more than the amount that came back (a bigger merged stack is left alone).
+  -- found[k] = { have, sell = { {bag, slot, count, value} }, value, big, unsellable }
+  function SL.Scan()
+    local items, found = SL.List() or {}, {}
+    if not (numSlots and next(items)) then return found end
+    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+    for bag = 0, last do
+      local okN, n = pcall(numSlots, bag)
+      for slot = 1, (okN and tonumber(n)) or 0 do
+        local okS, s = pcall(slotInfo, bag, slot)
+        local name = okS and s and s.link:match("%[(.-)%]")
+        local k = name and name:lower()
+        local e = k and items[k]
+        if e then
+          local f = found[k] or { have = 0, stacks = {}, sell = {}, value = 0, sellable = 0 }
+          found[k] = f
+          f.have = f.have + s.count
+          local ok, _, _, _, _, _, _, _, _, _, _, price, classID = pcall(getInfo, s.link)
+          price = ok and tonumber(price) or nil
+          local each = (price and price > 0) and price or (price == nil and e.each) or 0
+          if not s.noValue and each > 0 and classID ~= QUEST then
+            f.sellable = f.sellable + s.count
+            f.stacks[#f.stacks + 1] = { bag = bag, slot = slot, count = s.count, each = each, locked = s.locked }
+          end
+        end
+      end
+    end
+    for k, f in pairs(found) do
+      local left = items[k].qty or 1
+      table.sort(f.stacks, function(a, b) return a.count < b.count end)
+      for _, st in ipairs(f.stacks) do
+        if st.count <= left and not st.locked then
+          left = left - st.count
+          st.value = st.each * st.count
+          f.value = f.value + st.value
+          f.sell[#f.sell + 1] = st
+        elseif st.count > left and left > 0 then
+          f.big = true
+        end
+      end
+      f.unsellable = f.have > 0 and f.sellable == 0
+    end
+    return found
+  end
+
+  -- Keep the list honest: count what left your bags at the merchant as sold, drop what no vendor
+  -- buys, and forget, after a week, what isn't in your bags.
+  -- track: at (or just after) a merchant, where what leaves your bags was sold.
+  function SL.Settle(found, track)
+    local items = SL.List()
+    if not items then return end
+    for k, e in pairs(items) do
+      local f = found[k]
+      local have = f and f.have or 0
+      if track and SL.seen[k] and have < SL.seen[k] then
+        e.qty = (e.qty or 1) - (SL.seen[k] - have)
+      end
+      if track then SL.seen[k] = have end
+      if (e.qty or 1) <= 0 or (f and f.unsellable) or (have == 0 and now() - (e.at or 0) > KEEP) then
+        items[k] = nil
+        SL.seen[k] = nil
+      end
+    end
+  end
+
+  ---------------------------------------------------------------- bag glow
+
+  -- The default bag windows only (bag add-ons draw their own buttons; the tooltip line covers them).
+  local function eachBagButton(fn)
+    local frames = {}
+    if ContainerFrameCombinedBags then frames[#frames + 1] = ContainerFrameCombinedBags end
+    for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+      local f = _G["ContainerFrame" .. i]
+      if f then frames[#frames + 1] = f end
+    end
+    for _, f in ipairs(frames) do
+      if f:IsShown() then
+        if f.EnumerateValidItems then
+          for _, b in f:EnumerateValidItems() do
+            local bag = b.GetBagID and b:GetBagID() or (b:GetParent() and b:GetParent():GetID())
+            fn(b, bag, b:GetID())
+          end
+        else
+          local name = f:GetName()
+          for j = 1, 40 do
+            local b = name and _G[name .. "Item" .. j]
+            if not b then break end
+            fn(b, f:GetID(), b:GetID())
+          end
+        end
+      end
+    end
+  end
+
+  function SL.Glow(found)
+    for _, g in pairs(SL.glows) do g:Hide() end
+    if not found then return end
+    local want = {}
+    for _, f in pairs(found) do
+      for _, st in ipairs(f.sell) do want[st.bag .. ":" .. st.slot] = true end
+    end
+    if not next(want) then return end
+    eachBagButton(function(b, bag, slot)
+      if bag and slot and want[bag .. ":" .. slot] and b:IsShown() then
+        local g = SL.glows[b]
+        if not g then
+          g = b:CreateTexture(nil, "OVERLAY", nil, 7)
+          g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+          g:SetBlendMode("ADD")
+          g:SetVertexColor(1, 0.45, 0.25)
+          g:SetPoint("CENTER")
+          local w = b:GetWidth() or 37
+          g:SetSize(w * 1.8, w * 1.8)
+          SL.glows[b] = g
+        end
+        g:Show()
+      end
+    end)
+  end
+
+  ---------------------------------------------------------------- the panel
+
+  local function confirmText(n, value)
+    local s = string.format("Sell %d item%s from your Coinwise sell list for %s?", n, n == 1 and "" or "s", money(value))
+    if n > 12 then s = s .. "\n\nOnly the last 12 can be bought back." end
+    return s
+  end
+
+  local function buildPanel()
+    local f = CreateFrame("Frame", "CoinwiseSellList", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetWidth(SELL_W)
+    f:SetFrameStrata("HIGH")
+    f:SetClampedToScreen(true)
+    flatBackdrop(f, 0.071, 0.059, 0.047, 0.97, 0.09)
+    local top = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    top:SetColorTexture(0, 0, 0, 0.5); top:SetPoint("TOPLEFT", 1, -1); top:SetPoint("TOPRIGHT", -1, -1); top:SetHeight(25)
+    local title = text(f, 12, C_WHITE, "CENTER")
+    title:SetPoint("TOP", 0, -7)
+    title:SetText("SELL LIST · COINWISE")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 0, 0)
+    close:SetScript("OnClick", function() SL.shut = true; f:Hide(); SL.Glow(nil) end)
+    if skin and skin.CloseButton then pcall(skin.CloseButton, close) end
+    dragBar(f, 26, function(pos) db.sellPos = pos end)
+    f.note = text(f, 11, C_DIM, "LEFT", true)
+    f.note:SetPoint("TOPLEFT", 12, -34)
+    f.note:SetWidth(SELL_W - 24)
+    f.note:SetText("From the mailbox's Vendor now. Right-click an item to keep it.")
+    f.extra = text(f, 11, C_DIM, "LEFT", true)
+    f.extra:SetWidth(SELL_W - 24)
+    f.total = text(f, 12, C_WHITE, "LEFT")
+    f.go = button(f, "Sell these", 120, 22)
+    f.go:SetScript("OnClick", function() SL.Ask() end)
+    f:Hide()
+    SL.panel = f
+    if StaticPopupDialogs then
+      StaticPopupDialogs.COINWISE_SELL = {
+        text = "%s",
+        button1 = YES or "Yes",
+        button2 = NO or "No",
+        OnAccept = function() SL.Run() end,
+        timeout = 0,
+        whileDead = false,
+        hideOnEscape = true,
+        preferredIndex = 3,
+      }
+    end
+    return f
+  end
+
+  local function row(i)
+    local f = SL.panel
+    local r = SL.rows[i]
+    if not r then
+      r = CreateFrame("Button", nil, f)
+      r:SetHeight(18)
+      r:RegisterForClicks("RightButtonUp")
+      local hl = r:CreateTexture(nil, "HIGHLIGHT")
+      hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.06)
+      r.l = text(r, 12, C_WHITE, "LEFT")
+      r.l:SetPoint("LEFT", 0, 0)
+      r.r = text(r, 12, C_WHITE, "RIGHT")
+      r.r:SetPoint("RIGHT", 0, 0)
+      r:SetScript("OnEnter", function(self)
+        if not (GameTooltip and self.key) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.bag and GameTooltip.SetBagItem then GameTooltip:SetBagItem(self.bag, self.slot)
+        else GameTooltip:SetText(self.name or "") end
+        GameTooltip:AddLine("Right-click to keep it (takes it off the sell list)", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+      end)
+      r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      r:SetScript("OnClick", function(self)
+        local items = SL.List()
+        if items and self.key then items[self.key] = nil end
+        if GameTooltip then GameTooltip:Hide() end
+        SL.Show()
+      end)
+      SL.rows[i] = r
+    end
+    return r
+  end
+
+  -- Draw (or hide) the panel at an open merchant. It only shows when something on the list is in
+  -- your bags and can be sold.
+  function SL.Show()
+    if not (db and SL.open) or db.sell == false then return end
+    local found = SL.Scan()
+    SL.Settle(found, true)
+    local items = SL.List() or {}
+    local shown, n, value, notes, away = {}, 0, 0, {}, {}
+    for k, e in pairs(items) do
+      local f = found[k]
+      if f and #f.sell > 0 then
+        local c = 0
+        for _, st in ipairs(f.sell) do c = c + st.count end
+        shown[#shown + 1] = { key = k, name = e.name, count = c, value = f.value, at = f.sell[1] }
+        n, value = n + c, value + f.value
+        if f.big then notes[#notes + 1] = e.name end
+      elseif f and f.big then
+        notes[#notes + 1] = e.name
+      elseif not f then
+        away[#away + 1] = e.name
+      end
+    end
+    SL.found = found
+    if #shown == 0 or SL.shut then
+      if SL.panel then SL.panel:Hide() end
+      SL.Glow(nil)
+      return
+    end
+    table.sort(shown, function(a, b) return a.value > b.value end)
+    local p = SL.panel or buildPanel()
+    local y = -34 - p.note:GetStringHeight() - 8
+    for i = 1, math.min(ROWS, #shown) do
+      local x, r = shown[i], row(i)
+      r.key, r.name, r.bag, r.slot = x.key, x.name, x.at.bag, x.at.slot
+      r.l:SetText(itemText(x.name) .. (x.count > 1 and (DIM .. " x" .. x.count .. "|r") or ""))
+      r.r:SetText(money(x.value))
+      r.l:SetWidth(SELL_W - 24 - r.r:GetStringWidth() - 8)
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", 12, y); r:SetPoint("TOPRIGHT", -12, y)
+      r:Show()
+      y = y - 20
+    end
+    for i = math.min(ROWS, #shown) + 1, #SL.rows do SL.rows[i]:Hide() end
+    local extra = {}
+    if #shown > ROWS then extra[#extra + 1] = "+" .. (#shown - ROWS) .. " more on the list (the button sells them too)" end
+    if #notes > 0 then extra[#extra + 1] = "In a stack bigger than what came back, sell by hand: " .. table.concat(notes, ", ") end
+    if #away > 0 then extra[#extra + 1] = "Not in your bags: " .. table.concat(away, ", ", 1, math.min(3, #away)) .. (#away > 3 and ", ..." or "") end
+    if #extra > 0 then
+      p.extra:SetText(table.concat(extra, "\n"))
+      p.extra:ClearAllPoints(); p.extra:SetPoint("TOPLEFT", 12, y - 2); p.extra:Show()
+      y = y - 2 - p.extra:GetStringHeight() - 6
+    else
+      p.extra:Hide()
+    end
+    p.total:SetText(string.format("%d item%s for %s", n, n == 1 and "" or "s", money(value)))
+    p.total:ClearAllPoints(); p.total:SetPoint("TOPLEFT", 12, y - 6)
+    p.go:SetText(SL.busy and "Selling..." or "Sell these")
+    p.go:SetEnabled(not SL.busy)
+    p.go:ClearAllPoints(); p.go:SetPoint("TOPRIGHT", -12, y - 2)
+    p:SetHeight(-y + 34)
+    SL.pending = { n = n, value = value }
+    if not p:IsShown() then
+      p:ClearAllPoints()
+      local pos = db.sellPos
+      if pos then p:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+      elseif MerchantFrame then p:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, 0)
+      else p:SetPoint("CENTER", UIParent, "CENTER", 0, 120) end
+      p:Show()
+    end
+    SL.Glow(found)
+  end
+
+  function SL.Ask()
+    local pend = SL.pending
+    if SL.busy or not (pend and pend.n > 0) then return end
+    if StaticPopup_Show and StaticPopupDialogs and StaticPopupDialogs.COINWISE_SELL then
+      StaticPopup_Show("COINWISE_SELL", confirmText(pend.n, pend.value))
+    end
+  end
+
+  local function merchantUp()
+    return SL.open and not (MerchantFrame and not MerchantFrame:IsShown())
+  end
+
+  -- Sell the listed stacks one at a time, checking before each one that the merchant is still open
+  -- and the slot still holds the same item (so nothing else is ever used or sold).
+  function SL.Run()
+    if SL.busy or not merchantUp() then return end
+    local queue = {}
+    for k, f in pairs(SL.Scan()) do
+      for _, st in ipairs(f.sell) do queue[#queue + 1] = { key = k, bag = st.bag, slot = st.slot, count = st.count } end
+    end
+    if #queue == 0 or not useItem then return end
+    SL.busy = true
+    local start = GetMoney and GetMoney() or nil
+    local done = 0
+    local function finish()
+      SL.busy = false
+      later(0.6, function()
+        local got = start and GetMoney and (GetMoney() - start) or nil
+        if done > 0 then
+          print("|cffdca77f[Coinwise]|r " .. string.format("sold %d item%s from your sell list%s.", done, done == 1 and "" or "s",
+            got and got > 0 and (" for " .. money(got)) or ""))
+        end
+        pcall(SL.Show)
+      end)
+    end
+    local i = 0
+    local function step()
+      i = i + 1
+      local q = queue[i]
+      if not q or not merchantUp() then return finish() end
+      local okS, s = pcall(slotInfo, q.bag, q.slot)
+      local name = okS and s and s.link:match("%[(.-)%]")
+      if name and name:lower() == q.key and s.count == q.count and not s.locked and not s.noValue then
+        if pcall(useItem, q.bag, q.slot) then done = done + q.count end
+      end
+      later(GAP, step)
+    end
+    if SL.panel then SL.panel.go:SetText("Selling..."); SL.panel.go:SetEnabled(false) end
+    step()
+  end
+
+  function SL.MerchantShow()
+    SL.open, SL.shut, SL.seen = true, false, {}
+    later(0.3, function() pcall(SL.Show) end) -- after the default UI opens the bags
+  end
+
+  function SL.MerchantClosed()
+    SL.open = false
+    if SL.panel then SL.panel:Hide() end
+    SL.Glow(nil)
+    if StaticPopup_Hide then pcall(StaticPopup_Hide, "COINWISE_SELL") end
+    -- the last sale's bag update can land just after the window closes: count it, then stop tracking
+    later(1, function()
+      if SL.open then return end
+      pcall(SL.Settle, SL.Scan(), true)
+      SL.seen = {}
+    end)
+  end
+
+  function SL.BagsChanged()
+    if not SL.open or SL.pendingBags then return end
+    SL.pendingBags = true
+    later(0.2, function() SL.pendingBags = false; pcall(SL.Show) end)
+  end
+end
+
+---------------------------------------------------------------------------
 -- tooltips
 ---------------------------------------------------------------------------
 
@@ -2033,16 +2482,21 @@ end
 
 local tipError
 local function addTip(tt, data)
-  if not db or db.tips == false then return end
+  if not db then return end
   if tt ~= GameTooltip and tt ~= ItemRefTooltip then return end
   local ok, err = pcall(function()
     local name = tipName(tt, data)
     if not name then return end
-    local lines = tipInfo(name)
-    if not lines then return end
+    -- on the sell list (by the full name in the link, so "of Stamina" and the like count)
+    local link = tt.GetItem and select(2, tt:GetItem()) or (data and data.hyperlink)
+    local full = link and link:match("%[(.-)%]")
+    local onList = db.sell ~= false and (SL.Has(full) or SL.Has(name))
+    local lines = db.tips ~= false and tipInfo(name)
+    if not (lines or onList) then return end
     local r, g, b = accentColor()
     tt:AddLine("Coinwise", r, g, b)
-    for _, l in ipairs(lines) do tt:AddLine("  " .. l[1], l[2], l[3], l[4]) end
+    if onList then tt:AddLine("  On your sell list: vendor it", 1, 0.54, 0.36) end
+    for _, l in ipairs(lines or {}) do tt:AddLine("  " .. l[1], l[2], l[3], l[4]) end
   end)
   if not ok and not tipError then
     tipError = true
@@ -2324,6 +2778,9 @@ ev:SetScript("OnEvent", function(self, event, ...)
     self:RegisterEvent("MAIL_SHOW")
     self:RegisterEvent("MAIL_INBOX_UPDATE")
     self:RegisterEvent("MAIL_CLOSED")
+    self:RegisterEvent("MERCHANT_SHOW")
+    self:RegisterEvent("MERCHANT_CLOSED")
+    if not pcall(self.RegisterEvent, self, "BAG_UPDATE_DELAYED") then self:RegisterEvent("BAG_UPDATE") end
     pcall(self.RegisterEvent, self, "AUCTION_HOUSE_SHOW")
     later(8, function()
       local ok, err = pcall(loginNotes)
@@ -2351,6 +2808,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
       MailFrame:HookScript("OnHide", function() if visit.open then closeBox() end end)
     end
     pcall(quietOldMailRecap)
+    pcall(SL.VisitStart)
     visit.open, visit.shut, visit.list = true, false, {}
     visit.mail, visit.seen = {}, {}
     pcall(collectInbox)
@@ -2371,6 +2829,12 @@ ev:SetScript("OnEvent", function(self, event, ...)
       closeBox()
       if CoinwiseRecap then pcall(CoinwiseRecap.Snapshot) end -- what's been read is old news next visit
     end
+  elseif event == "MERCHANT_SHOW" then
+    pcall(SL.MerchantShow)
+  elseif event == "MERCHANT_CLOSED" then
+    pcall(SL.MerchantClosed)
+  elseif event == "BAG_UPDATE_DELAYED" or event == "BAG_UPDATE" then
+    pcall(SL.BagsChanged)
   elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
     if CoinwiseRecap then pcall(CoinwiseRecap.PostMade) end
   elseif event == "AUCTION_HOUSE_POST_WARNING" then
@@ -2415,12 +2879,29 @@ SlashCmdList.COINWISE = function(msg)
       say("try /cw scan 2h or /cw scan 90m (10 minutes at least).")
     end
     return
-  elseif cmd == "mail" or cmd == "tips" or cmd == "chat" or cmd == "button" or cmd == "scan" then
+  elseif cmd == "sell" and (arg == "" or arg == "list") then
+    local names = {}
+    for _, e in pairs(SL.List() or {}) do names[#names + 1] = itemText(e.name) .. ((e.qty or 1) > 1 and (" x" .. e.qty) or "") end
+    table.sort(names)
+    say(#names > 0 and ("sell list: " .. table.concat(names, ", ") .. ". It shows at the next merchant. /cw sell clear empties it.")
+      or "your sell list is empty. The mailbox's Vendor now items go on it.")
+    return
+  elseif cmd == "sell" and arg == "clear" then
+    if db.sellList then db.sellList[(UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")] = nil end
+    if SL.panel then SL.panel:Hide() end
+    pcall(SL.Glow, nil)
+    say("sell list emptied.")
+    return
+  elseif cmd == "mail" or cmd == "tips" or cmd == "chat" or cmd == "button" or cmd == "scan" or cmd == "sell" then
     local on = arg ~= "off"
     db[cmd] = on and nil or false
     if cmd == "button" and mm then
       mm:SetShown(on)
       if on and euiMinimap() and _G._EMM_ApplyMinimap then pcall(_G._EMM_ApplyMinimap) end
+    end
+    if cmd == "sell" and not on then
+      if SL.panel then SL.panel:Hide() end
+      pcall(SL.Glow, nil)
     end
     say(cmd .. " " .. (on and "on" or "off") .. ".")
   elseif cmd == "reset" then
@@ -2434,7 +2915,7 @@ SlashCmdList.COINWISE = function(msg)
     say("windows moved back to where they started.")
     return
   elseif cmd == "help" or cmd == "?" then
-    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan on|off  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
+    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
   else
     CW.Toggle()
   end

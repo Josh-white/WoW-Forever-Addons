@@ -12,9 +12,9 @@
       "sha256": "8ef6c29b60c3ddf1bd445f437b21283341588e683daecac9bfdeb9029244f1e6"
     },
     "Coinwise": {
-      "version": "1.5.1",
+      "version": "1.6.0",
       "zip": "Coinwise/Coinwise.zip",
-      "sha256": "cd0a022a025eb0b3d11ff079649162af038ba3e1133f69a2783cce80100e0c0a"
+      "sha256": "a004ba211e02a53893cc2036898e130e342d204a79705c9c498fc86e5a1ceeef"
     }
   }
 }

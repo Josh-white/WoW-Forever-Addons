@@ -16,6 +16,13 @@ Coinwise reads the sales record that **Goldwright** keeps (it never changes it) 
   deposits in a line each. An item that came back unsold and is also on the restock list shows once.
   (This used to be the separate MailRecap add-on, which is now built in. If you had MailRecap,
   Coinwise copies its history over and turns the old add-on off for you.)
+- **Sell list**: every item the mailbox panel says to vendor (**Vendor now**) goes on a list for
+  that character. Open any merchant and a small panel beside the vendor names each one and what it
+  sells for, the items glow in the default bags (with a bag add-on, their tooltip says
+  "On your sell list" instead), and **Sell these** sells them all after you confirm. It only sells
+  items on the list, never a quest item or one a vendor won't buy, and never more of a stackable
+  item than came back (a bigger stack you merged it into is left for you). An item drops off once
+  it's sold, by the button or by hand. Right-click an item in the panel to keep it.
 - A reminder when your auction prices are old and it's time for a fresh Goldwright scan.
 
 It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a minimap button.
@@ -46,6 +53,9 @@ It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a 
 | `/cw chat on\|off` | the chat notes |
 | `/cw button on\|off` | the minimap button |
 | `/cw scan on\|off` | the old-scan reminder |
+| `/cw sell` | show the sell list in chat |
+| `/cw sell clear` | empty the sell list |
+| `/cw sell on\|off` | the sell list and its merchant panel |
 | `/cw reset` | move the windows back to where they started |
 | `/recap` | open the mailbox recap anywhere |
 | `/recap lost` | auction deposits lost this month, per item |
