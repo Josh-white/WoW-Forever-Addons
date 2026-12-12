@@ -636,6 +636,7 @@ local function backAction(name, qty, perItem)
   local item = {}
   local v = verdict(pi, qty)
   local sales, returns = history(name)
+  item.id = pi and pi.id
   if v and v.sell then
     item.act, item.vendor, item.why = "vendor", v.vendor, v.why
   elseif sales == 0 and returns >= VENDOR_AFTER then

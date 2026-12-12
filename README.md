@@ -7,7 +7,7 @@ Each add-on has its own folder with a README, the add-on itself and a ready-to-i
 | --- | --- | --- | --- |
 | **[RPChat](RPChat/)** | Turns what you type into role-play speech in your race's voice (gnome tinker, dwarf, orc, troll and more), with class flavour and `/rp` banter lines. | 0.32.0 | [RPChat.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/RPChat/RPChat.zip) |
 | **[FarmLedger](FarmLedger/)** | Farm session tracker: gold per hour, XP per hour, loot value (Goldwright or vendor prices), kills and instance lockout count. | 1.0.2 | [FarmLedger.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/FarmLedger/FarmLedger.zip) |
-| **[Coinwise](Coinwise/)** | Gold insights from your auction sales: weekly report, farm spots by gold that sold, best time to post, price alerts, and a mailbox recap (MailRecap is built in). Needs Goldwright. | 1.4.2 | [Coinwise.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Coinwise/Coinwise.zip) |
+| **[Coinwise](Coinwise/)** | Gold insights from your auction sales: weekly report, farm spots by gold that sold, best time to post, price alerts, a mailbox recap (MailRecap is built in) and a sell list at merchants. Needs Goldwright. | 1.6.0 | [Coinwise.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Coinwise/Coinwise.zip) |
 
 ## Installing any of them
 
@@ -25,7 +25,7 @@ For RPChat, keep your own `CustomWords.lua` if you've edited it.
 
 - **RPChat**: `/rp` on or off · `/rp test <text>` preview · `/rp style` voices · `/rp camp`, `/rp silly`, `/rp party` banter · `/rp add hi = well met` your own swaps · `/rp help`
 - **FarmLedger**: `/fl` window · `/fl pause` · `/fl reset` new session · `/fl loot` · `/fl now` / `/fl last` summaries · `/fl price ah|vendor`
-- **Coinwise**: `/cw` window · `/cw report|farm|time|alerts` · `/cw here|all` realms · `/cw scan 2h` scan reminder · `/recap` mailbox recap · `/recap lost` lost deposits · `/cw help`
+- **Coinwise**: `/cw` window · `/cw report|farm|time|alerts` · `/cw here|all` realms · `/cw scan 2h` scan reminder · `/recap` mailbox recap · `/recap lost` lost deposits · `/cw sell` sell list · `/cw help`
 
 Each add-on's README has the full list.
 
