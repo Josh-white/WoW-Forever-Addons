@@ -33,6 +33,18 @@ local function money(c)
   return table.concat(out, " ")
 end
 
+-- Sums as the mailbox panel prints them (no copper once there's gold), so the short and full views
+-- read the same. Uses Coinwise's own formatter when it's loaded.
+local function coins(c)
+  local cw = _G.Coinwise and _G.Coinwise.money
+  if cw then return cw(c, true) end
+  c = math.floor((c or 0) + 0.5)
+  local neg = c < 0
+  if neg then c = -c end
+  if c >= 10000 then c = c - c % 100 end
+  return (neg and "-" or "") .. money(c)
+end
+
 local function ago(sec)
   if sec < 3600 then return math.max(1, math.floor(sec / 60)) .. "m" end
   if sec < 86400 then return math.floor(sec / 3600) .. "h" end
@@ -616,28 +628,82 @@ local function repostPrice(name)
   return p, (d.at and now() - d.at > 6 * 3600) or false
 end
 
--- Price only: "repost at 1s 40c" (or nil).
-local function repostShort(name)
-  local p = repostPrice(name)
-  return p and (GREEN .. "repost at " .. money(p) .. "|r" .. GREY .. " each|r") or nil
+-- What to do with one item that came back, as data: act = "vendor" (vendor = what a vendor pays,
+-- tries = returns when it never sold) or "repost" (price, stale, ahead). Both views and /recap's text
+-- make the same call (deposits first, then "never sold in N tries"), so they can't disagree.
+local function backAction(name, qty, perItem)
+  local pi = perItem and perItem[name:lower()]
+  local item = {}
+  local v = verdict(pi, qty)
+  local sales, returns = history(name)
+  if v and v.sell then
+    item.act, item.vendor, item.why = "vendor", v.vendor, v.why
+  elseif sales == 0 and returns >= VENDOR_AFTER then
+    local each = vendorPrice(pi and pi.id or name)
+    item.act, item.tries = "vendor", returns
+    item.vendor = each and each > 0 and each * (qty or 1) or nil
+  else
+    item.act = "repost"
+    item.price, item.stale = repostPrice(name)
+    if v and v.why == "ahead" then item.ahead = v.net end
+  end
+  return item
 end
 
--- One line per letter, then one summary line.
+-- A sale letter holds the sale after the house's cut plus the deposit given back. Splits each
+-- letter into those two with Goldwright's record (the same sale the full view counts), so both views
+-- show what the item earned. Adds m.net and m.dep; a letter with no matching sale keeps its whole
+-- amount as net.
+local function splitSales(letters, depBack)
+  local byItem, cutoff = {}, now() - 31 * 86400
+  for _, e in ipairs(events()) do
+    if e.kind == "sold" and e.item and (e.t or 0) >= cutoff then
+      local name = baseName(e.item)
+      local k = name:lower()
+      byItem[k] = byItem[k] or {}
+      table.insert(byItem[k], { net = (e.money or 0) - (e.cut or 0), qty = e.qty or 1,
+        dep = depBack[evKey(e.kind, e.t, e.qty, name)] or 0 })
+    end
+  end
+  for _, m in ipairs(letters) do
+    local gold, best, score = m.money or 0, nil, nil
+    for _, c in ipairs(byItem[m.item:lower()] or {}) do
+      local left = gold - c.net
+      if not c.used and left >= 0 then
+        -- exact (sale + deposit back = the letter) beats same stack size beats closest
+        local sc = (left == c.dep and 0 or 2) + (c.qty == (m.qty or 1) and 0 or 1) + left / 1e9
+        if not score or sc < score then best, score = c, sc end
+      end
+    end
+    if best then best.used = true; m.net, m.dep = best.net, gold - best.net
+    else m.net, m.dep = gold, 0 end
+  end
+end
+
+-- One line per letter, then one summary line. Sales, what to do with what came back and the totals
+-- are worked out as in the full view (plan), so the two never disagree.
 local function short(mailList)
   local lines = {}
-  local sold, back, gold = {}, {}, 0
+  local depBack, _, perItem, tracked = deposits()
+  local sold, back, net, dep = {}, {}, 0, 0
   for _, m in ipairs(mailList) do
-    if m.kind == "sold" then sold[#sold + 1] = m; gold = gold + (m.money or 0)
+    if m.kind == "sold" then sold[#sold + 1] = { item = m.item, qty = m.qty, money = m.money }
     else back[#back + 1] = m end
   end
-  table.sort(sold, function(a, b) return (a.money or 0) > (b.money or 0) end)
+  pcall(splitSales, sold, depBack)
+  for _, m in ipairs(sold) do net, dep = net + (m.net or m.money or 0), dep + (m.dep or 0) end
+  if not tracked then dep = 0 end -- the full view only counts deposits once it has seen you post
+  table.sort(sold, function(a, b) return (a.net or a.money or 0) > (b.net or b.money or 0) end)
   local SHOW = 5
   for i = 1, math.min(SHOW, #sold) do
     local m = sold[i]
-    lines[#lines + 1] = string.format("%sSold|r  %s%s|r%s  %s", GOLD, WHITE, m.item, (m.qty or 1) > 1 and (" x" .. m.qty) or "", GREEN .. money(m.money) .. "|r")
+    lines[#lines + 1] = string.format("%sSold|r  %s%s|r%s  %s", GOLD, WHITE, m.item, (m.qty or 1) > 1 and (" x" .. m.qty) or "",
+      GREEN .. coins(m.net or m.money) .. "|r")
   end
-  if #sold > SHOW then
-    lines[#lines + 1] = string.format("%s+%d more sales, %s in all|r", GREY, #sold - SHOW, money(gold))
+  if #sold > SHOW or dep > 0 then
+    lines[#lines + 1] = string.format("%s%s%d sale%s for %s%s|r", GREY,
+      #sold > SHOW and ("+" .. (#sold - SHOW) .. " more  ·  ") or "", #sold, #sold == 1 and "" or "s", coins(net),
+      dep > 0 and (", +" .. coins(dep) .. " deposits back") or "")
   end
   -- returns grouped by item (several stacks of one item = one line), most first
   local byItem, order = {}, {}
@@ -647,13 +713,29 @@ local function short(mailList)
     x.qty, x.n = x.qty + (m.qty or 1), x.n + 1
     if m.kind == "expired" then x.expired = true end
   end
-  table.sort(order, function(a, b) return a.n > b.n or (a.n == b.n and a.qty > b.qty) end)
+  for _, x in ipairs(order) do
+    if x.expired then
+      local ok, a = pcall(backAction, x.item, x.qty, perItem)
+      x.act = ok and a or nil
+    end
+  end
+  -- what to vendor first (it's the one thing to do now), then most stacks
+  local function vend(x) return x.act and x.act.act == "vendor" and 1 or 0 end
+  table.sort(order, function(a, b)
+    if vend(a) ~= vend(b) then return vend(a) > vend(b) end
+    return a.n > b.n or (a.n == b.n and a.qty > b.qty)
+  end)
   local SHOW_BACK = 4
   for i = 1, math.min(SHOW_BACK, #order) do
     local x = order[i]
-    local price = x.expired and repostShort(x.item)
+    local a, todo = x.act, nil
+    if a and a.act == "vendor" then
+      todo = RED .. "vendor it" .. (a.vendor and (" for " .. coins(a.vendor)) or "") .. "|r"
+    elseif a and a.price then
+      todo = GREEN .. "repost at " .. coins(a.price) .. "|r" .. GREY .. " each|r"
+    end
     lines[#lines + 1] = string.format("%s%s|r  %s%s|r%s%s", GOLD, x.expired and "Came back" or "Cancelled",
-      WHITE, x.item, x.qty > 1 and (" x" .. x.qty) or "", price and ("  " .. price) or "")
+      WHITE, x.item, x.qty > 1 and (" x" .. x.qty) or "", todo and ("  " .. todo) or "")
   end
   if #order > SHOW_BACK then
     local rest = {}
@@ -663,9 +745,14 @@ local function short(mailList)
   end
   local unsold = #order
   if #lines == 0 then lines[1] = GREY .. "No auction mail in your mailbox.|r" end
-  local earned = totals(nil)
-  lines[#lines + 1] = string.format("%sToday %s  ·  7 days %s%s|r", GREY, GREEN .. money(earned[1]) .. GREY,
-    GREEN .. money(earned[2]) .. GREY, unsold > 0 and string.format("  ·  %d item%s back unsold", unsold, unsold == 1 and "" or "s") or "")
+  -- the same totals as the full view's last line: after deposits once deposits are being noted
+  local earned, lost = totals(perItem)
+  local function sum(i)
+    local v = earned[i] - (tracked and lost[i] or 0)
+    return (v < 0 and RED or GREEN) .. coins(v) .. GREY
+  end
+  lines[#lines + 1] = string.format("%s%s %s  ·  7 days %s%s|r", GREY, tracked and "After deposits: today" or "Today",
+    sum(1), sum(2), unsold > 0 and string.format("  ·  %d back unsold", unsold) or "")
   return table.concat(lines, "\n")
 end
 
@@ -673,30 +760,16 @@ end
 -- the action-first panel: the same facts as build(), as data Coinwise.lua lays out by what to do
 ---------------------------------------------------------------------------
 
--- sold: { name, qty, net } best first; back: what came back unsold, each with act = "vendor"
--- (vendor = what a vendor pays, tries = returns when it never sold) or "repost" (price, stale, ahead).
+-- sold: { name, qty, net } best first; back: what came back unsold, each with backAction's fields.
 local function plan(list)
   local depBack, depLost, perItem, tracked = deposits()
   local g = group(list or {}, depBack, depLost)
   local out = { soldCount = g.soldCount, soldNet = g.soldNet, depBack = g.backTotal, sold = g.sold,
     back = {}, backLost = 0, tracked = tracked }
   for _, x in ipairs(g.expired) do
-    local pi = perItem[x.name:lower()]
-    local item = { name = x.name, qty = x.qty, stacks = x.n, lost = x.lost }
+    local item = backAction(x.name, x.qty, perItem)
+    item.name, item.qty, item.stacks, item.lost = x.name, x.qty, x.n, x.lost
     out.backLost = out.backLost + x.lost
-    local v = verdict(pi, x.qty)
-    local sales, returns = history(x.name)
-    if v and v.sell then
-      item.act, item.vendor = "vendor", v.vendor
-    elseif sales == 0 and returns >= VENDOR_AFTER then
-      local each = vendorPrice(pi and pi.id or x.name)
-      item.act, item.tries = "vendor", returns
-      item.vendor = each and each > 0 and each * x.qty or nil
-    else
-      item.act = "repost"
-      item.price, item.stale = repostPrice(x.name)
-      if v and v.why == "ahead" then item.ahead = v.net end
-    end
     out.back[#out.back + 1] = item
   end
   out.earned, out.lost = totals(perItem)
