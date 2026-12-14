@@ -1671,7 +1671,11 @@ local function fillAction(rows, list, when)
   -- the top: this mail in two lines, then the count of each thing to do
   if when then add(DIM .. "Last mailbox visit, " .. ago(math.max(60, now() - when)) .. " ago|r") end
   local today = p.tracked and ("Net today " .. net(p.earned[1] - p.lost[1])) or ("Today " .. m(p.earned[1], GREEN))
-  if p.soldCount > 0 then
+  -- at the mailbox: what this visit's letters pay out, same line as the short view
+  local head = visit.open and not when and CoinwiseRecap.VisitLine and CoinwiseRecap.VisitLine(visit.mail)
+  if head then
+    add(head)
+  elseif p.soldCount > 0 then
     add(GOLD .. "Sold|r " .. p.soldCount .. " for " .. m(p.soldNet, GREEN),
       p.depBack > 0 and (DIM .. "+" .. money(p.depBack, true) .. " deposits back|r") or nil)
   end
@@ -1790,7 +1794,11 @@ local function recapText(lastVisit)
     if last and last.list and (rdb.allRealms or not hk or last.hk == hk) then return R.Build(last.list, last.at) end
     return R.Build({}, nil)
   end
-  if db.mailFull then return R.Build(visit.list, nil) end
+  if db.mailFull then
+    -- the full report, with this visit's payout on top as in the short view
+    local head = R.VisitLine and R.VisitLine(visit.mail)
+    return (head and (head .. "\n \n") or "") .. R.Build(visit.list, nil)
+  end
   return R.Short(visit.mail)
 end
 
