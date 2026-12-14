@@ -681,11 +681,33 @@ local function splitSales(letters, depBack)
   end
 end
 
+-- "This visit: +2g 88s from 21 sales": the gold the auction letters in this
+-- mailbox visit pay out (what lands in your bags, deposits back included).
+local function visitLine(mailList, depBack, tracked)
+  local n, gold, dep = 0, 0, 0
+  local sold = {}
+  for _, m in ipairs(mailList) do
+    if m.kind == "sold" then
+      n, gold = n + 1, gold + (m.money or 0)
+      sold[#sold + 1] = { item = m.item, qty = m.qty, money = m.money }
+    end
+  end
+  if n == 0 then return nil end
+  if tracked then
+    pcall(splitSales, sold, depBack)
+    for _, m in ipairs(sold) do dep = dep + (m.dep or 0) end
+  end
+  return string.format("%sThis visit:|r %s+%s|r  %sfrom %d sale%s%s|r", GOLD, GREEN, coins(gold), GREY, n, n == 1 and "" or "s",
+    dep > 0 and (", incl. " .. coins(dep) .. " deposits back") or "")
+end
+
 -- One line per letter, then one summary line. Sales, what to do with what came back and the totals
 -- are worked out as in the full view (plan), so the two never disagree.
 local function short(mailList)
   local lines = {}
   local depBack, _, perItem, tracked = deposits()
+  local head = visitLine(mailList, depBack, tracked)
+  if head then lines[1] = head end
   local sold, back, net, dep = {}, {}, 0, 0
   for _, m in ipairs(mailList) do
     if m.kind == "sold" then sold[#sold + 1] = { item = m.item, qty = m.qty, money = m.money }
@@ -701,10 +723,8 @@ local function short(mailList)
     lines[#lines + 1] = string.format("%sSold|r  %s%s|r%s  %s", GOLD, WHITE, m.item, (m.qty or 1) > 1 and (" x" .. m.qty) or "",
       GREEN .. coins(m.net or m.money) .. "|r")
   end
-  if #sold > SHOW or dep > 0 then
-    lines[#lines + 1] = string.format("%s%s%d sale%s for %s%s|r", GREY,
-      #sold > SHOW and ("+" .. (#sold - SHOW) .. " more  ·  ") or "", #sold, #sold == 1 and "" or "s", coins(net),
-      dep > 0 and (", +" .. coins(dep) .. " deposits back") or "")
+  if #sold > SHOW then
+    lines[#lines + 1] = string.format("%s+%d more sales|r", GREY, #sold - SHOW)
   end
   -- returns grouped by item (several stacks of one item = one line), most first
   local byItem, order = {}, {}
@@ -824,6 +844,10 @@ CoinwiseRecap = {
   Build = function(list, when) return build(list, when) end,
   Inbox = function() return inbox() end,
   Short = function(mailList) return short(mailList) end,
+  VisitLine = function(mailList)
+    local depBack, _, _, tracked = deposits()
+    return visitLine(mailList, depBack, tracked)
+  end,
   Plan = function(list) return plan(list) end,
   Lost = lostThisMonth,
   Money = money,

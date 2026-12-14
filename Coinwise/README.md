@@ -7,7 +7,7 @@ Coinwise reads the sales record that **Goldwright** keeps (it never changes it) 
 - **Farm vs AH**: which zones you farmed, valued by the gold that actually sold.
 - **Best Time**: a heatmap of when your auctions sell.
 - **Alerts**: items listed on the AH well below your usual sale price.
-- **Mailbox panel**: opens with the mailbox and shows what sold and what came back in this mail,
+- **Mailbox panel**: opens with the mailbox, leads with what this visit pays out ("This visit: +93s from 3 sales"), shows what sold and what came back in this mail,
   whether to repost or vendor each item that came back, and today's and this week's earnings
   (after lost auction deposits, once Coinwise has seen you post). The short view and **Show more**
   count sales and make the vendor-or-repost call the same way, so their figures always agree. **Show more** gives the full
