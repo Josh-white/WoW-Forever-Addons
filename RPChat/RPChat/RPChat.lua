@@ -2340,7 +2340,7 @@ local V33 = {
   pullNounPrev = { one = true, a = true, the = true, this = true, that = true, next = true, big = true, bad = true,
     good = true, shitty = true, first = true, last = true, every = true, each = true, my = true, your = true,
     our = true, some = true, those = true, these = true, nice = true, great = true },
-  -- "pulling an austin" is slang, "pulling aggro" -> "drawing their ire"
+  -- "pulling a fast one" is slang, "pulling aggro" -> "drawing their ire"
   pullingKeep = { a = true, an = true },
   themNext = { now = true, again = true, too = true, so = true, ["and"] = true, back = true, out = true,
     here = true, there = true, please = true },
