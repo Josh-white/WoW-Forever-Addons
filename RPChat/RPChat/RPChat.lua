@@ -2154,7 +2154,8 @@ local NICE_ADJ = { nice = true }
 local NICE_ADJ_BY_STYLE = { human = "fine", gnome = "splendid", dwarf = "braw", nightelf = "graceful",
   skyborne = "lovely", windshaper = "lovely", orc = "strong", troll = "nice", tauren = "fine", undead = "fine" }
 local NOT_NOUN = { to = true, as = true, of = true, but = true, ["if"] = true,
-  when = true, now = true, though = true, too = true, guys = true, everyone = true, all = true, man = true }
+  when = true, now = true, though = true, too = true, guys = true, everyone = true, all = true, man = true,
+  yall = true, ["y'all"] = true, bro = true, dude = true, friend = true, buddy = true }
 local OPENERS = { sry = true, srry = true, soz = true, sorry = true }
 -- v0.29: "yeah i think it is" -> "Aye, lad, I reckon it is"; "ty couldnt find it" -> "Thanks, could not..."
 local LEAD_COMMA = { yeah = true, yea = true, yep = true, yup = true, ya = true, ty = true, thx = true,
@@ -2164,7 +2165,10 @@ local PRE_TYPO = { lmafo = "lmao", darnk = "drank", somehwere = "somewhere", fog
   diddnt = "didnt", ["youj're"] = "you're", thansk = "thanks", thnaks = "thanks", tahnks = "thanks", yhall = "yall",
   ehre = "here", lo9oking = "looking", thakn = "thank", thnak = "thank",
   -- v0.32: speech-to-text mishearings (Decktation on the Steam Deck)
-  manna = "mana", chamois = "shammy", ogremar = "Orgrimmar", ogremeer = "Orgrimmar", ogremmar = "Orgrimmar" }
+  manna = "mana", chamois = "shammy", ogremar = "Orgrimmar", ogremeer = "Orgrimmar", ogremmar = "Orgrimmar",
+  -- v0.33: from the 2026-12-24 laptop capture
+  quets = "quests", steup = "setup", folowing = "following", monistary = "monastery", regeration = "regeneration",
+  magewaeave = "mageweave", earelier = "earlier", dawg = "bro", dawgs = "bros" }
 -- "u died bro?" -> "You fell, comrade?"
 local ADDRESS_END = { bro = true, bruh = true, dude = true, buddy = true, mate = true, homie = true,
   friend = true, yall = true, ["y'all"] = true }
@@ -2220,7 +2224,7 @@ local NO_ANSWER_NEXT = { i = true, im = true, ["i'm"] = true, ive = true, ["i've
   ["i'll"] = true, no = true, nope = true, never = true, buddy = true, mate = true, pal = true, guys = true,
   yall = true, sadly = true, unfortunately = true, actually = true, really = true, wait = true }
 -- v0.26: "work" and "drop" are only nouns after "my", "the" and friends ("did it work?" stays)
-local NOUN_ONLY = { work = true, working = true, drop = true, drops = true, plan = true }
+local NOUN_ONLY = { work = true, working = true, drop = true, drops = true, plan = true, vendor = true }
 local DET_BEFORE = { the = true, a = true, an = true, this = true, that = true, my = true, our = true,
   your = true, his = true, her = true, their = true, damn = true, dang = true, darn = true, big = true }
 -- v0.28: "go farm for mats" gathers, "the outskirts of the farm" is still a farm
@@ -2293,7 +2297,8 @@ local PLACE_FIX = { { "orgrimar", "Orgrimmar" }, { "ogrimmar", "Orgrimmar" }, { 
   { "thousnd needles", "Thousand Needles" }, { "darnasus", "Darnassus" }, { "stormind", "Stormwind" }, { "stromwind", "Stormwind" }, { "gnomergan", "Gnomeregan" },
   -- v0.32: spell names and spoken forms
   { "fairy fire", "Faerie Fire" }, { "faerie fire", "Faerie Fire" }, { "hearth stone", "hearthstone" },
-  { "ogre mar", "Orgrimmar" }, { "orgri mar", "Orgrimmar" } }
+  { "ogre mar", "Orgrimmar" }, { "orgri mar", "Orgrimmar" },
+  { "jounry man", "journeyman" }, { "journey man", "journeyman" } }
 
 -- v0.32: phrases that only fit some sentences (from a spoken Steam Deck session)
 local V32 = {
@@ -2319,6 +2324,60 @@ local V32 = {
   -- "I know there's a guy there, but" trails off
   trail = { but = true, ["and"] = true, ["or"] = true, because = true },
 }
+-- v0.33: from the 2026-12-24 laptop capture (mostly dungeon chat with a group)
+local V33 = {
+  -- "where is croc boss" -> "croc warlord", not "croc their champion"
+  bossWord = { boss = true, bosses = true },
+  articleOk = { is = true, was = true, to = true, at = true, on = true, ["for"] = true, kill = true, killed = true,
+    killing = true, beat = true, down = true, from = true, with = true, fight = true, fighting = true,
+    pull = true, tank = true, ["of"] = true, near = true, by = true, into = true, ["and"] = true, ["or"] = true,
+    ["until"] = true, before = true, after = true, are = true, where = true, found = true, see = true, saw = true },
+  -- "our second good run" -> "our second fine expedition", not "our second a fine expedition"
+  detBefore = { a = true, an = true, the = true, our = true, my = true, your = true, his = true, her = true,
+    their = true, second = true, first = true, third = true, another = true, one = true, this = true, that = true },
+  -- "is this one pull?" asks about a pull
+  pullNoun = { pull = true, pulls = true },
+  pullNounPrev = { one = true, a = true, the = true, this = true, that = true, next = true, big = true, bad = true,
+    good = true, shitty = true, first = true, last = true, every = true, each = true, my = true, your = true,
+    our = true, some = true, those = true, these = true, nice = true, great = true },
+  -- "pulling a fast one" is slang, "pulling aggro" -> "drawing their ire"
+  pullingKeep = { a = true, an = true },
+  themNext = { now = true, again = true, too = true, so = true, ["and"] = true, back = true, out = true,
+    here = true, there = true, please = true },
+  -- "lag is bad in UC": only a lone "lag" is in voice
+  aloneWord = { lag = true },
+  -- "im sure we got", "tanked hard": these stay
+  wordPrevKeep = {
+    sure = { im = true, ["i'm"] = true, am = true, be = true, ["not"] = true, pretty = true, so = true, make = true,
+      very = true, real = true, were = true, are = true, is = true, was = true, youre = true, ["you're"] = true,
+      you = true, u = true, ya = true, we = true, they = true },
+  },
+  -- "on pvp server", "back to pvp": the realm type, not a fight
+  pvpNext = { server = true, servers = true, side = true, realm = true, realms = true, toon = true, toons = true,
+    char = true, chars = true, character = true, characters = true },
+  -- "when ur ready" -> "when you're ready"
+  urYoure = { ready = true, here = true, good = true, welcome = true, right = true, done = true, gonna = true,
+    going = true, the = true, a = true, ["not"] = true, so = true, back = true, up = true, still = true,
+    ok = true, okay = true, fine = true, awesome = true, crazy = true, funny = true, killing = true, on = true },
+  -- "bro i cant wait" -> "Friend, I cannot wait"; "bro got a 12 slot" is about him
+  addrSubjNext = { got = true, gets = true, is = true, was = true, said = true, says = true, has = true,
+    had = true, did = true, just = true, gave = true, wants = true, wanted = true, needs = true, ["and"] = true,
+    ["'s"] = true },
+  -- "nice recovery yall", "thanks for the group yall" -> ", friends"; "see yall" stays
+  yallKeep = { see = true, love = true, miss = true, tell = true, ask = true, hear = true, with = true,
+    ["for"] = true, of = true, to = true, ["and"] = true, all = true, call = true, catch = true, show = true },
+  -- "was a great run" is said, not asked
+  wasNot = { a = true, an = true, so = true, really = true, fun = true, good = true, great = true, nice = true,
+    awesome = true, fine = true, close = true, worth = true, easy = true, hard = true, too = true, very = true },
+  -- "or can i pull back" asks; the "or" doesn't hide it
+  lead = { ["or"] = true, ["and"] = true, so = true, but = true, ok = true, okay = true },
+  -- "not just org" is Orgrimmar
+  shortPrev = { just = true, of = true, back = true, leaving = true, left = true, around = true, outside = true,
+    than = true, ["or"] = true, ["and"] = true },
+}
+ITS_IS.what = true
+ITS_IS.why = true
+ITS_IS.how = true
 
 function R.Transform(text, db, chatType)
   db = db or RPChatDB
@@ -2340,6 +2399,10 @@ function R.Transform(text, db, chatType)
   lastSentence = lastSentence:gsub("\004", ".")
   local opening = (lastSentence:match("^%s*([%a']+)") or ""):lower()
   local second = (lastSentence:match("^%s*[%a']+%s+([%a']+)") or ""):lower()
+  if V33.lead[opening] and second ~= "" then
+    opening = second
+    second = (lastSentence:match("^%s*[%a']+[%s,]+[%a']+%s+([%a']+)") or ""):lower()
+  end
   local askedAnywhere = false
   do
     local low = " " .. lastSentence:lower():gsub("[^%w' ]", " ") .. " "
@@ -2377,7 +2440,7 @@ function R.Transform(text, db, chatType)
         local full = HORDE_SHORT[w] -- lower case only; capitals go through CAPS_PLACE below
         if not full then return nil end
         local prev = text:sub(1, pos - 1):match("([%a']+)%s+$")
-        if prev and PLACE_BEFORE[prev:lower()] then return stash(full) end
+        if prev and (PLACE_BEFORE[prev:lower()] or V33.shortPrev[prev:lower()]) then return stash(full) end
       end)
     end
   end
@@ -2427,6 +2490,9 @@ function R.Transform(text, db, chatType)
       if V32.prevKeep[from] and prev and V32.prevKeep[from][prev:lower()] then return stash(m) end
       local rep = pick(from, to)
       if not rep then return nil end
+      if type(rep) == "string" and prev and V33.detBefore[prev:lower()] and rep:find("^an? %a") then
+        rep = rep:gsub("^an? ", "")
+      end
       -- "okay, I think so" -> "Very well, the wind tells me so": "I" alone doesn't make a capital mid-sentence
       if m:find("^I[%s']") and not (before:find("^%s*$") or before:find("[%.!%?]%s*$")) then
         m = m:lower()
@@ -2466,6 +2532,21 @@ function R.Transform(text, db, chatType)
     if V32.particleKeep[key] and db.custom[key] == nil and fileWords[key] == nil then
       local nx = text:sub(after):match("^%s+([%a']+)")
       if nx and V32.particle[nx:lower()] then return nil end
+      if nx and key == "pulling" and V33.pullingKeep[nx:lower()] then return nil end
+    end
+    if db.custom[key] == nil and fileWords[key] == nil then
+      local before = text:sub(1, pos - 1)
+      local prevW = (before:match("([%a']+)%s*$") or ""):lower()
+      local nxW = (text:sub(after):match("^%s+([%a']+)") or ""):lower()
+      if V33.pullNoun[key] and V33.pullNounPrev[prevW] then return nil end
+      if V33.aloneWord[key] and (before:find("%a") or text:sub(after):find("%a")) then return nil end
+      if V33.wordPrevKeep[key] and V33.wordPrevKeep[key][prevW] then return nil end
+      -- "tanked hard", "hit hard" keep their "hard"
+      if key == "hard" and (prevW:find("ed$") or prevW:find("ing$")) then return nil end
+      if key == "pvp" and (V33.pvpNext[nxW] or (prevW == "to" and before:lower():find("back%s+to%s*$"))) then
+        return nil
+      end
+      if key == "ur" and V33.urYoure[nxW] then return matchCase(word, "you're") end
     end
     if VERB_ONLY[key] and db.custom[key] == nil and fileWords[key] == nil then
       local prev = text:sub(1, pos - 1):match("([%a']+)%s*$")
@@ -2565,7 +2646,11 @@ function R.Transform(text, db, chatType)
     -- v0.28: "the damn boss" -> "the cursed warlord", not "the cursed the warlord"
     if type(rep) == "string" and (rep:find("^the ") or rep:find("^their ")) then
       local prev = text:sub(1, pos - 1):match("([%a']+)%s*$")
-      if prev and DET_BEFORE[prev:lower()] then rep = rep:gsub("^%a+ ", "") end
+      if prev and (DET_BEFORE[prev:lower()] or (V33.bossWord[key] and not V33.articleOk[prev:lower()])) then rep = rep:gsub("^%a+ ", "") end
+    end
+    if type(rep) == "string" and rep:find(" them$") then
+      local nx = text:sub(after):match("^%s+([%a']+)")
+      if nx and not V33.themNext[nx:lower()] then rep = rep:gsub(" them$", "") end
     end
     if PLACE_ONLY[key] then
       -- "AH" is an abbreviation, not shouting: "Auction House"
@@ -2574,14 +2659,23 @@ function R.Transform(text, db, chatType)
       rep = matchCase(abbrev and key or word, rep)
     end
     -- "sry tank is drinking" -> "Terribly sorry, bulwark is recharging", "nope not today" -> "Negative, not today"
-    if ADDRESS_END[key] and text:sub(after):find("^[%s%.!%?]*$") and text:sub(1, pos - 1):find("[%w']%s+$") then
-      local prev = (text:sub(1, pos - 1):match("([%w']+)%s*$") or ""):lower()
+    if ADDRESS_END[key] and text:sub(after):find("^[%s%.!%?]*$") and text:sub(1, pos - 1):find("[%w'\002]%s+$") then
+      local prev = (text:sub(1, pos - 1):match("([%a']+)%s*$") or ""):lower()
+      if text:sub(1, pos - 1):find("\002%s+$") then prev = "" end
       if key == "yall" or key == "y'all" then
-        if YALL_AFTER[prev] then rep = ", friends" end
+        if YALL_AFTER[prev] or not V33.yallKeep[prev] then rep = ", friends" end
       elseif not ADDRESS_DET[prev] then
         rep = ", " .. rep
       elseif key == "dude" or key == "bro" or key == "bruh" then
         rep = "fellow"
+      end
+    end
+    -- "bro someone is out here" -> "Comrade, someone is out here"
+    if ADDRESS_END[key] and key ~= "yall" and key ~= "y'all" and rep:find("[%w']$") then
+      local before = text:sub(1, pos - 1)
+      local nx = text:sub(after):match("^%s+([%w']+)")
+      if (before:find("^%s*$") or before:find("[%.!%?]%s*$")) and nx and not V33.addrSubjNext[nx:lower()] then
+        rep = rep .. ","
       end
     end
     if first and atStart and more and rep:find("[%w']$") then
@@ -2629,6 +2723,7 @@ function R.Transform(text, db, chatType)
     local _, nWords = lastSentence:gsub("[%a']+", "")
     if V32.trail[lastWord] and nWords >= 3 then text = text .. "..."
     elseif V32.modal[opening] and V32.notAsk[second] then text = text .. "."
+    elseif opening == "was" and V33.wasNot[second] then text = text .. "."
     elseif exclaim then text = text .. "!"
     elseif (QUESTION[opening] and not ((opening == "was" or opening == "were")
         and (second == "about" or second == "just" or second == "going" or second == "gonna" or second == "trying")))
