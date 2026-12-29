@@ -12,9 +12,9 @@
       "sha256": "8ef6c29b60c3ddf1bd445f437b21283341588e683daecac9bfdeb9029244f1e6"
     },
     "Coinwise": {
-      "version": "1.7.0",
+      "version": "1.7.1",
       "zip": "Coinwise/Coinwise.zip",
-      "sha256": "30f08251736d248548abc622ed4b5f4522d05816f562232d4a0d3fa97bf50c0c"
+      "sha256": "662ecd5ace28806a3a748758bfae44b99b98683252d37e966e8e61f6e3008407"
     },
     "Quickbelt": {
       "version": "1.12.2",

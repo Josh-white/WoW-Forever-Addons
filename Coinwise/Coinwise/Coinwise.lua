@@ -882,7 +882,7 @@ local W, H = 680, 486
 local CW_W = W - 28 -- content width
 local main, tabs, pages, current = nil, {}, {}, 1
 local weekOffset = 0
-local TAB_NAMES = { "Report", "Farm vs AH", "Best Time", "Alerts" }
+local TAB_NAMES = { "Report", "Farm vs AH", "Best Time", "Alerts", "Crafts" }
 local builders, fillers = {}, {}
 
 local function header(page, left)
@@ -1377,6 +1377,102 @@ fillers[4] = function(p)
   end
   fill(p.up, a.up, true)
   fill(p.down, a.down, false)
+end
+
+---------------------------------------------------------------------------
+-- tab 5: crafts (what /cw crafts and /cw craft ideas say, as a page)
+---------------------------------------------------------------------------
+
+local CRAFT_COLS = { { 10, 180 }, { 192, 62, "RIGHT" }, { 258, 88, "RIGHT" }, { 350, 84, "RIGHT" }, { 448, CW_W - 456 } }
+local IDEA_COLS = { { 10, 196 }, { 210, 70, "RIGHT" }, { 286, 92, "RIGHT" }, { 390, CW_W - 400 } }
+local CRAFT_ROWS, IDEA_ROWS = 7, 4
+
+builders[5] = function(p)
+  p.hdr, p.sum = header(p)
+  local function section(title, color, cols, heads, n, h)
+    local b = box(p)
+    b:SetSize(CW_W, h)
+    b.title = label(b, title, color)
+    b.title:SetPoint("TOPLEFT", 10, -8)
+    local hd = columns(b, -26, cols, 11, C_LABEL)
+    for i, t in ipairs(heads) do hd[i]:SetText(t) end
+    local line = b:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(1, 1, 1, 0.1)
+    line:SetPoint("TOPLEFT", 8, -42); line:SetPoint("TOPRIGHT", -8, -42); line:SetHeight(1)
+    b.rows = {}
+    for i = 1, n do b.rows[i] = columns(b, -48 - (i - 1) * 22, cols, 13) end
+    return b
+  end
+  p.crafts = section("Your crafts, last 90 days", C_WHITE, CRAFT_COLS,
+    { "ITEM", "MADE / SOLD", "COST EACH", "PROFIT", "LEFT  ·  BREAK-EVEN  ·  AT AH NOW" }, CRAFT_ROWS, 48 + CRAFT_ROWS * 22 + 10)
+  p.crafts:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -26)
+  p.ideas = section("Craft or sell the materials?", C_GREEN, IDEA_COLS,
+    { "CRAFT", "MAKE", "MORE EACH", "" }, IDEA_ROWS, 48 + IDEA_ROWS * 22 + 6)
+  p.ideas:SetPoint("TOPLEFT", p.crafts, "BOTTOMLEFT", 0, -8)
+  p.note = text(p, 11, C_DIM, "LEFT", true)
+  p.note:SetPoint("TOPLEFT", p.ideas, "BOTTOMLEFT", 2, -6)
+  p.note:SetWidth(CW_W - 4)
+end
+
+fillers[5] = function(p)
+  local C = CoinwiseCrafts
+  p.hdr:SetText("Profit on what you craft")
+  if not C then p.sum:SetText(""); return end
+  local list, tot = C.Data()
+  local function signed(v) return (v >= 0 and GREEN .. "+" or RED .. "-") .. money(math.abs(v), true) .. "|r" end
+  p.sum:SetText(#list > 0 and string.format("sold %s after the cut  ·  gold %s  ·  vs selling the mats %s",
+    money(tot.earned, true), signed(tot.gold), signed(tot.profit)) or "")
+  for i, row in ipairs(p.crafts.rows) do
+    local s = list[i]
+    if s then
+      row[1]:SetText(itemText(s.name))
+      row[2]:SetText(s.made .. " / " .. s.sold)
+      local own = s.paidEach < s.each - 0.5
+      row[3]:SetText(money(s.each, true) .. (own and (DIM .. "*|r") or "") .. (s.est and (DIM .. " est|r") or ""))
+      if s.sold > 0 then row[4]:SetText(signed(s.profit))
+      elseif s.lost > 0 then row[4]:SetText(RED .. "-" .. money(s.lost, true) .. "|r")
+      else row[4]:SetText(DIM .. "not sold yet|r") end
+      if s.unsold > 0 then
+        -- round the break-even up to the silver, so listing at it still beats selling the mats
+        local be = math.ceil((s.breakEven or 0) / 100) * 100
+        local t = s.unsold .. DIM .. "  ·  |r" .. money(be, true)
+        if s.expect then t = t .. DIM .. "  ·  |r" .. signed(s.expect) end
+        row[5]:SetText(t)
+      else
+        row[5]:SetText(DIM .. "all sold|r")
+      end
+    else
+      for j = 1, 5 do row[j]:SetText("") end
+      if i == 1 then row[1]:SetText(DIM .. "Nothing crafted yet. Each craft is noted as you make it.|r") end
+    end
+  end
+  if #list > CRAFT_ROWS then
+    p.crafts.title:SetText(string.format("YOUR CRAFTS, LAST 90 DAYS  (newest %d of %d)", CRAFT_ROWS, #list))
+  end
+  local ready, short = C.IdeasData()
+  local rows = {}
+  if ready then
+    for _, x in ipairs(ready) do rows[#rows + 1] = { itemText(x.name), x.n > 1 and ("x" .. x.n) or "1", signed(x.gain),
+      DIM .. string.format("sells ~%s/day", x.rate >= 10 and tostring(math.floor(x.rate + 0.5)) or string.format("%.1f", x.rate)) .. "|r" } end
+    for _, x in ipairs(short) do rows[#rows + 1] = { itemText(x.name), GOLD .. "almost|r", signed(x.gain),
+      DIM .. string.format("%d mat%s short, about %s to buy", x.miss, x.miss == 1 and "" or "s", money(x.buy, true)) .. "|r" } end
+  end
+  -- ready ones first, but keep room for the best "almost" ones
+  local shown, nShort = {}, 0
+  for _, r in ipairs(rows) do if r[2]:find("almost") then nShort = nShort + 1 end end
+  local nReady = #rows - nShort
+  local takeShort = math.min(nShort, math.max(IDEA_ROWS - nReady, math.min(2, nShort)))
+  local takeReady = math.min(nReady, IDEA_ROWS - takeShort)
+  for i = 1, takeReady do shown[#shown + 1] = rows[i] end
+  for i = 1, takeShort do shown[#shown + 1] = rows[nReady + i] end
+  for i, row in ipairs(p.ideas.rows) do
+    local r = shown[i]
+    for j = 1, 4 do row[j]:SetText(r and r[j] or "") end
+    if not r and i == 1 then
+      row[1]:SetText(DIM .. (ready and "Nothing in your bags and bank pays more crafted right now." or
+        "Open your profession window once so Coinwise learns your recipes.") .. "|r")
+    end
+  end
+  p.note:SetText("* part of the cost is your own (farmed) materials, at what they'd sell for.  Break-even = list above this to beat selling the materials.  Suggestions use bags + bank and each item's usual price; /cw craft ideas lists them all.")
 end
 
 local function showTab(i)
@@ -2822,7 +2918,11 @@ ev:SetScript("OnEvent", function(self, event, ...)
     end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local unit, _, spellID = ...
-    if unit == "player" and CoinwiseCrafts then pcall(CoinwiseCrafts.OnCast, spellID) end
+    if unit == "player" and CoinwiseCrafts then
+      local ok, added = pcall(CoinwiseCrafts.OnCast, spellID)
+      -- keep the Crafts tab current while it's open
+      if main and main:IsShown() and current == 5 and pages[5] then pcall(fillers[5], pages[5]) end
+    end
   elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_UPDATE_RESTING" then
     if not self.scanPending then
       self.scanPending = true
@@ -2892,7 +2992,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
   end
 end)
 
-local TAB_CMD = { report = 1, farm = 2, time = 3, times = 3, alerts = 4, alert = 4 }
+local TAB_CMD = { report = 1, farm = 2, time = 3, times = 3, alerts = 4, alert = 4, crafts = 5 }
 SLASH_COINWISE1 = "/cw"
 SLASH_COINWISE2 = "/coinwise"
 local function craftSlash(rest)
@@ -2933,7 +3033,7 @@ SlashCmdList.COINWISE = function(msg)
   local raw = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
   local first, rest = raw:match("^(%S*)%s*(.-)$")
   if first:lower() == "craft" then return craftSlash(rest) end
-  if first:lower() == "crafts" then
+  if first:lower() == "crafts" and rest:lower() == "chat" then
     if CoinwiseCrafts then CoinwiseCrafts.Report(say) end
     return
   end
@@ -2989,7 +3089,7 @@ SlashCmdList.COINWISE = function(msg)
     say("windows moved back to where they started.")
     return
   elseif cmd == "help" or cmd == "?" then
-    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw crafts (profit on what you craft) | craft add [Item] 1g20s  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
+    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw crafts (the Crafts tab; crafts chat prints it) | craft add [Item] 1g20s  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
   else
     CW.Toggle()
   end
