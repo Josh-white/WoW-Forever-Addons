@@ -1,0 +1,378 @@
+-- Quickbelt's own menus. Press the key to open one at the mouse, left-click an
+-- icon to use it. The same key, right-click or Escape closes it. They work in
+-- combat, but what's on them only changes out of combat.
+local _, ns = ...
+
+local SIZE, PITCH = 40, 50
+local MAX_BUTTONS = 40
+
+ns.MENUS = {
+    { id = "camp",        title = "Campfire",    key = "ALT-2" },
+    { id = "professions", title = "Professions", key = "ALT-1" },
+    { id = "class",       title = "Class",       key = "ALT-3" },
+}
+
+-- Class spells by row. Several ids in one entry are ranks, lowest first.
+local CLASS = {
+    HUNTER = {
+        { "Pet", { 883 }, { 982 }, { 136, 3111, 3661, 3662, 13542, 13543, 13544 }, { 6991 }, { 2641 },
+            { 1515 }, { 1462 }, { 5149 } },
+        { "Track", { 1494 }, { 19883 }, { 19884 }, { 19885 }, { 19880 }, { 19878 }, { 19882 }, { 19879 } },
+        { "Aspect", { 13165, 14318, 14319, 14320, 14321, 14322, 25296 }, { 13163 }, { 5118 }, { 13159 },
+            { 13161, 1299445, 1299446, 1299447 }, { 20043, 20190 } },
+        { "Trap", { 1499, 14310, 14311 }, { 13809 }, { 13795, 14302, 14303, 14304, 14305 },
+            { 13813, 14316, 14317 } },
+        { "Scout", { 1543 }, { 6197 }, { 1002 }, { 1513, 14326, 14327 } },
+    },
+}
+
+local owner = CreateFrame("Frame", "QuickbeltBindings", UIParent)
+local header = CreateFrame("Frame", "QuickbeltHeader", UIParent, "SecureHandlerBaseTemplate")
+local frames = {}
+
+local function Menu(id)
+    for _, m in ipairs(ns.MENUS) do if m.id == id then return m end end
+end
+
+function ns.KeyFor(id)
+    local keys = ns.Account().keys
+    local k = keys and keys[id]
+    if k == nil then k = Menu(id).key end
+    return k or nil
+end
+
+function ns.SetKey(id, key)
+    if not Menu(id) then return false end
+    local a = ns.Account()
+    a.keys = a.keys or {}
+    if key == "NONE" then key = false end
+    if key then
+        for _, m in ipairs(ns.MENUS) do
+            if m.id ~= id and ns.KeyFor(m.id) == key then a.keys[m.id] = false end
+        end
+    end
+    a.keys[id] = key
+    return true
+end
+
+-------------------------------------------------------------------------------
+-- What goes on each menu: a list of rows, each { label, entries }
+-------------------------------------------------------------------------------
+local function Known(id)
+    local book = C_SpellBook
+    return ns.Try(book and book.IsSpellKnown, id) == true
+        or ns.Try(book and book.IsSpellKnownOrInSpellBook, id) == true
+        or ns.Try(IsPlayerSpell, id) == true
+end
+
+local function Entry(list, kind, id)
+    local key = kind == "item" and id or ("spell:" .. id)
+    if not ns.Char().hidden[key] then list[#list + 1] = { kind = kind, id = id, key = key } end
+end
+
+local content = {}
+
+function content.camp()
+    local list = {}
+    for _, id in ipairs(ns.CampItems()) do Entry(list, "item", id) end
+    return { { nil, list } }
+end
+
+function content.professions()
+    local list, seen = {}, {}
+    local p = GetProfessions and { GetProfessions() } or {}
+    local bank = Enum.SpellBookSpellBank.Player
+    for _, i in ipairs({ 1, 2, 5, 4, 3, 6 }) do -- the two main ones, then cooking, fishing, first aid
+        if p[i] then
+            local _, _, _, _, count, offset = GetProfessionInfo(p[i])
+            for n = 1, count or 0 do
+                local info = ns.Try(C_SpellBook.GetSpellBookItemInfo, n + (offset or 0), bank)
+                if info and info.spellID and not info.isPassive and not seen[info.spellID] then
+                    seen[info.spellID] = true
+                    Entry(list, "spell", info.spellID)
+                end
+            end
+        end
+    end
+    return { { nil, list } }
+end
+
+function content.class()
+    local rows = {}
+    local _, class = UnitClass("player")
+    for _, group in ipairs(CLASS[class] or {}) do
+        local list = {}
+        for i = 2, #group do
+            local ranks = group[i]
+            for r = #ranks, 1, -1 do
+                if Known(ranks[r]) then
+                    Entry(list, "spell", ranks[r])
+                    break
+                end
+            end
+        end
+        if #list > 0 then rows[#rows + 1] = { group[1], list } end
+    end
+    return rows
+end
+
+-------------------------------------------------------------------------------
+-- Drawing
+-------------------------------------------------------------------------------
+local function Accent()
+    local f = EllesmereUI and EllesmereUI.ResolveActiveAccent
+    if f then
+        local ok, r, g, b = pcall(f)
+        if ok and r then return r, g, b end
+    end
+    return 0.863, 0.655, 0.498
+end
+
+local function Font(fs, size)
+    local path = EllesmereUI and ns.Try(EllesmereUI.GetFontPath)
+    if not (path and fs:SetFont(path, size, "OUTLINE")) then
+        fs:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
+    end
+end
+
+local function NameOf(e)
+    if e.kind == "item" then return ns.ItemName(e.id) end
+    return ns.Try(C_Spell.GetSpellName, e.id) or "?"
+end
+
+local function Icon(e)
+    local icon
+    if e.kind == "item" then icon = ns.Try(C_Item.GetItemIconByID, e.id)
+    else icon = ns.Try(C_Spell.GetSpellTexture, e.id) end
+    return icon or 134400
+end
+
+-- Counts, cooldowns and greying, each time a menu opens.
+local function Paint(b)
+    local e = b.entry
+    if not e then return end
+    b.icon:SetTexture(Icon(e))
+    if e.kind == "item" then
+        local n = C_Item.GetItemCount(e.id)
+        b.count:SetText(n > 1 and n or n == 0 and "0" or "")
+        b.icon:SetDesaturated(n == 0)
+        b.icon:SetAlpha(n == 0 and 0.5 or 1)
+        local start, duration = C_Item.GetItemCooldown(e.id)
+        if start and duration then b.cd:SetCooldown(start, duration) else b.cd:Clear() end
+    else
+        b.count:SetText("")
+        b.icon:SetDesaturated(false)
+        b.icon:SetAlpha(1)
+        local d = ns.Try(C_Spell.GetSpellCooldownDuration, e.id)
+        if d and b.cd.SetCooldownFromDurationObject then
+            pcall(b.cd.SetCooldownFromDurationObject, b.cd, d)
+        else
+            b.cd:Clear()
+        end
+    end
+end
+
+local CLOSE_ON_CLICK = [[
+    if button ~= "LeftButton" then
+        self:GetFrameRef("menu"):Hide()
+        return false
+    end
+    return nil, "close"
+]]
+
+local function MakeButton(menu, i)
+    local b = CreateFrame("Button", menu:GetName() .. "Button" .. i, menu, "SecureActionButtonTemplate")
+    b:SetSize(SIZE, SIZE)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetPoint("TOPLEFT", -2, 2)
+    b.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.edge:SetColorTexture(0, 0, 0, 0.8)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:SetAllPoints()
+    b.cd:EnableMouse(false)
+    local over = CreateFrame("Frame", nil, b)
+    over:SetAllPoints()
+    over:SetFrameLevel(b.cd:GetFrameLevel() + 1)
+    b.count = over:CreateFontString(nil, "OVERLAY")
+    Font(b.count, 12)
+    b.count:SetPoint("BOTTOMRIGHT", -1, 2)
+
+    b:SetScript("OnEnter", function(self)
+        self.edge:SetColorTexture(Accent())
+        if self.entry then menu.label:SetText(NameOf(self.entry)) end
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.edge:SetColorTexture(0, 0, 0, 0.8)
+        menu.label:SetText(menu.title)
+    end)
+    -- Shift+right-click takes an entry off this character's menu.
+    b:HookScript("OnMouseUp", function(self, button)
+        if button ~= "RightButton" or not IsShiftKeyDown() or not self.entry then return end
+        if InCombatLockdown() then return ns.Say("try again after combat.") end
+        ns.Char().hidden[self.entry.key] = true
+        ns.Say("took " .. NameOf(self.entry) .. " off this character's menu. /qb reset brings it back.")
+        C_Timer.After(0, ns.Sync)
+    end)
+
+    SecureHandlerSetFrameRef(b, "menu", menu)
+    SecureHandlerWrapScript(b, "OnClick", header, CLOSE_ON_CLICK, [[ self:GetFrameRef("menu"):Hide() ]])
+    menu.buttons[i] = b
+    return b
+end
+
+local OPEN = [[
+    local menu, ui = self:GetFrameRef("menu"), self:GetFrameRef("ui")
+    if menu:IsShown() then menu:Hide() return end
+    for i = 1, 3 do
+        local other = self:GetFrameRef("menu" .. i)
+        if other then other:Hide() end
+    end
+    local x, y = ui:GetMousePosition()
+    menu:ClearAllPoints()
+    if x then
+        menu:SetPoint("CENTER", ui, "BOTTOMLEFT", x * ui:GetWidth(), y * ui:GetHeight())
+    else
+        menu:SetPoint("CENTER", ui, "CENTER", 0, 0)
+    end
+    menu:Show()
+]]
+
+local function MakeMenus()
+    for i, m in ipairs(ns.MENUS) do
+        local f = CreateFrame("Frame", "QuickbeltMenu" .. i, UIParent, "SecureHandlerShowHideTemplate")
+        f:Hide()
+        f:SetFrameStrata("DIALOG")
+        f:SetClampedToScreen(true)
+        f.title, f.buttons, f.rows = m.title, {}, {}
+        if m.id == "class" then f.title = (UnitClass("player")) end
+
+        local toggle = CreateFrame("Button", "QuickbeltToggle" .. i, UIParent, "SecureHandlerClickTemplate")
+        toggle:RegisterForClicks("AnyDown")
+        toggle:SetAttribute("_onclick", OPEN)
+        SecureHandlerSetFrameRef(toggle, "menu", f)
+        SecureHandlerSetFrameRef(toggle, "ui", UIParent)
+        f.toggle = toggle
+
+        local closer = CreateFrame("Button", "QuickbeltClose" .. i, UIParent, "SecureHandlerClickTemplate")
+        closer:RegisterForClicks("AnyDown")
+        closer:SetAttribute("_onclick", [[ self:GetFrameRef("menu"):Hide() ]])
+        SecureHandlerSetFrameRef(closer, "menu", f)
+        SecureHandlerSetFrameRef(f, "closer", closer)
+        -- Escape and right-click belong to the menu only while it's open.
+        f:SetAttribute("_onshow", [[
+            local closer = self:GetFrameRef("closer")
+            self:SetBindingClick(true, "ESCAPE", closer, "LeftButton")
+            self:SetBindingClick(true, "BUTTON2", closer, "LeftButton")
+        ]])
+        f:SetAttribute("_onhide", [[ self:ClearBindings() ]])
+
+        f.bg = f:CreateTexture(nil, "BACKGROUND")
+        f.bg:SetAllPoints()
+        f.bg:SetColorTexture(0.05, 0.05, 0.06, 0.8)
+        f.label = f:CreateFontString(nil, "OVERLAY")
+        Font(f.label, 14)
+        f.label:SetWordWrap(true)
+        f:HookScript("OnShow", function(self)
+            self.label:SetText(self.title)
+            self.label:SetTextColor(Accent())
+            for _, b in ipairs(self.buttons) do if b:IsShown() then Paint(b) end end
+        end)
+        frames[m.id] = f
+    end
+    for _, f in pairs(frames) do
+        for i, m in ipairs(ns.MENUS) do SecureHandlerSetFrameRef(f.toggle, "menu" .. i, frames[m.id]) end
+    end
+end
+
+local function Place(f, used, e, x, y)
+    if used >= MAX_BUTTONS then return used end
+    used = used + 1
+    local b = f.buttons[used] or MakeButton(f, used)
+    b.entry = e
+    b:SetAttribute("type", e.kind)
+    b:SetAttribute("item", e.kind == "item" and ("item:" .. e.id) or nil)
+    b:SetAttribute("spell", e.kind == "spell" and e.id or nil)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", f, "CENTER", x, y)
+    b:Show()
+    return used
+end
+
+-- One group is a ring round the mouse; several are labelled rows.
+local function Layout(f, rows)
+    local used = 0
+    for _, fs in ipairs(f.rows) do fs:Hide() end
+    f.label:ClearAllPoints()
+    if #rows <= 1 then
+        local list = rows[1] and rows[1][2] or {}
+        local n = #list
+        local radius = math.max(80, n * PITCH / (2 * math.pi))
+        for i, e in ipairs(list) do
+            local a = (i - 1) * 2 * math.pi / n
+            used = Place(f, used, e, radius * math.sin(a), radius * math.cos(a))
+        end
+        f:SetSize(2 * radius + SIZE + 8, 2 * radius + SIZE + 8)
+        f.bg:Hide()
+        f.label:SetPoint("CENTER")
+        f.label:SetWidth(2 * radius - SIZE - 10)
+    else
+        local wide = 1
+        for _, row in ipairs(rows) do wide = math.max(wide, #row[2]) end
+        local w, h = 70 + wide * PITCH + 10, 34 + #rows * PITCH + 6
+        f:SetSize(w, h)
+        f.bg:Show()
+        f.label:SetPoint("TOP", 0, -10)
+        f.label:SetWidth(w - 20)
+        for r, row in ipairs(rows) do
+            local y = h / 2 - 34 - (r - 0.5) * PITCH
+            local fs = f.rows[r]
+            if not fs then
+                fs = f:CreateFontString(nil, "OVERLAY")
+                Font(fs, 12)
+                f.rows[r] = fs
+            end
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", f, "LEFT", 10, y)
+            fs:SetText(row[1])
+            fs:Show()
+            for i, e in ipairs(row[2]) do
+                used = Place(f, used, e, -w / 2 + 70 + (i - 0.5) * PITCH, y)
+            end
+        end
+    end
+    for i = used + 1, #f.buttons do
+        f.buttons[i].entry = nil
+        f.buttons[i]:Hide()
+    end
+    return used
+end
+
+-- Out of combat only (Sync checks). While Quickdraw is on it keeps the keys.
+function ns.Refresh(quickdrawOn)
+    if quickdrawOn then
+        ClearOverrideBindings(owner)
+        for _, f in pairs(frames) do f:Hide() end
+        return
+    end
+    if not next(frames) then MakeMenus() end
+    ClearOverrideBindings(owner)
+    for _, m in ipairs(ns.MENUS) do
+        local f = frames[m.id]
+        local used = Layout(f, content[m.id]())
+        local key = ns.KeyFor(m.id)
+        if used > 0 and key then
+            SetOverrideBindingClick(owner, false, key, f.toggle:GetName(), "LeftButton")
+        elseif used == 0 then
+            f:Hide()
+        end
+        if f:IsShown() then
+            for i = 1, used do Paint(f.buttons[i]) end
+        end
+    end
+end
