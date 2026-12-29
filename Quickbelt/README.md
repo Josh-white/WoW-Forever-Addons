@@ -6,7 +6,7 @@ Pop-up menus that only show what the character you're playing can do.
 | --- | --- | --- |
 | Campfire | Alt-2 | The Cozy Sleeping Bag, and every camp item whose recipe this character has learned |
 | Professions | Alt-1 | This character's profession windows and abilities |
-| Class | Alt-3 | Hunters: pet care, tracking, aspects, traps and scouting. Rogues: stealth, escapes, tools, and the poisons in your bags for each weapon. Druids: forms, buffs, care and scouting |
+| Class | Alt-3 | Hunters: pet care, tracking, aspects, traps and scouting. Rogues: stealth, escapes, tools, and the poisons in your bags for each weapon. Druids: forms, buffs, care and scouting. Every class also gets its racial abilities |
 | Travel and supplies | Alt-4 | Hearthstone, teleports, mounts once this character can ride, and the best food, water, potions and bandages in your bags |
 
 Press the key to open a menu at your mouse and left-click an icon to use it. The same key, right-click

@@ -43,6 +43,14 @@ local CLASS = {
     },
 }
 
+-- Racial abilities that are pressed, for every class. Unknown ones are skipped.
+local RACIALS = {
+    1259705, 1259686, 1259416,      -- Skyborne: Read Leyline or Skysight, Walk on Air
+    20589, 1259812,                 -- Gnome: Escape Artist, Eureka!
+    20594, 1259718, 20600, 20580,   -- Stoneform, Will to Survive, Perception, Shadowmeld
+    20572, 33697, 33702, 7744, 20577, 20549, 20554, -- Blood Fury, Will of the Forsaken, Cannibalize, War Stomp, Berserking
+}
+
 -- Rogue poisons are items put on a weapon. Ranks lowest first.
 local POISONS = {
     { 6947, 6949, 6950, 8926, 8927, 8928 },  -- Instant
@@ -170,6 +178,11 @@ function content.class(all)
             if #list > 0 then rows[#rows + 1] = { weapon[1], list } end
         end
     end
+    local racials = {}
+    for _, id in ipairs(RACIALS) do
+        if Known(id) then Entry(racials, "spell", id, all) end
+    end
+    if #racials > 0 then rows[#rows + 1] = { "Racial", racials } end
     return rows
 end
 
@@ -180,7 +193,7 @@ function ns.Content(id, all) return content[id](all) end
 
 function ns.HasMenu(id)
     local _, class = UnitClass("player")
-    return id ~= "class" or CLASS[class] ~= nil
+    return id ~= "class" or CLASS[class] ~= nil or #content.class(true) > 0
 end
 
 function ns.MenuTitle(m)
