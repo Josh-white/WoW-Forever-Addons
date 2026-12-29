@@ -238,6 +238,11 @@ local function BuildWindow()
         function(on) a.hideEmpty = on or nil end)
     Option("Say in chat when a new camp item joins the menu", function() return not a.quiet end,
         function(on) a.quiet = not on or nil end)
+    Option("Say in chat when I'm running low on supplies", function() return not a.noLow end,
+        function(on)
+            a.noLow = not on or nil
+            if on then ns.CheckLow() end
+        end)
     Option("Minimap button", function() return not a.noButton end,
         function(on)
             a.noButton = not on or nil
@@ -375,6 +380,9 @@ local function Tooltip(self)
                 GameTooltip:AddDoubleLine(ns.MenuTitle(m), KeyText(ns.KeyFor(m.id)), 1, 1, 1, 1, 1, 1)
             end
         end
+    end
+    if not ns.Account().noLow then
+        for _, l in ipairs(ns.LowSupplies()) do GameTooltip:AddLine("Low: " .. l[2], 1, 0.6, 0.3) end
     end
     GameTooltip:AddLine("Click: settings" .. (EuiMinimap() and "" or "  ·  Drag: move"), 0.62, 0.62, 0.62)
     GameTooltip:Show()

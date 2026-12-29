@@ -51,6 +51,7 @@ local POISONS = {
     { 5237, 6951, 9186 },                    -- Mind-numbing
     { 10918, 10920, 10921, 10922 },          -- Wound
 }
+ns.POISONS = POISONS
 local WEAPONS = { { "Main hand", 16 }, { "Off hand", 17 } }
 
 local owner = CreateFrame("Frame", "QuickbeltBindings", UIParent)

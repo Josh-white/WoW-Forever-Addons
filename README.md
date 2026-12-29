@@ -8,7 +8,7 @@ Each add-on has its own folder with a README, the add-on itself and a ready-to-i
 | **[RPChat](RPChat/)** | Turns what you type into role-play speech in your race's voice (gnome tinker, dwarf, orc, troll and more), with class flavour and `/rp` banter lines. | 0.34.0 | [RPChat.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/RPChat/RPChat.zip) |
 | **[FarmLedger](FarmLedger/)** | Farm session tracker: gold per hour, XP per hour, loot value (Goldwright or vendor prices), kills and instance lockout count. | 1.0.2 | [FarmLedger.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/FarmLedger/FarmLedger.zip) |
 | **[Coinwise](Coinwise/)** | Gold insights from your auction sales: weekly report, farm spots by gold that sold, best time to post, price alerts, a mailbox recap (MailRecap is built in) and a sell list at merchants. Needs Goldwright. | 1.6.1 | [Coinwise.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Coinwise/Coinwise.zip) |
-| **[Quickbelt](Quickbelt/)** | Pop-up menus for what this character can do: camp items its professions can make plus the sleeping bag, its professions, and hunter, rogue and druid class tools, and travel and supplies. Works alone or alongside EllesmereUI Quickdraw. | 1.6.0 | [Quickbelt.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Quickbelt/Quickbelt.zip) |
+| **[Quickbelt](Quickbelt/)** | Pop-up menus for what this character can do: camp items its professions can make plus the sleeping bag, its professions, and hunter, rogue and druid class tools, and travel and supplies. Works alone or alongside EllesmereUI Quickdraw. | 1.7.0 | [Quickbelt.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/Quickbelt/Quickbelt.zip) |
 
 ## Installing any of them
 

@@ -396,6 +396,7 @@ end
 
 -- For Menus.lua and Settings.lua
 function ns.CampItems(all) return Wanted(CanMake(), all) end
+ns.CanMake = CanMake
 ns.CAMP, ns.SLEEPING_BAG = CAMP, SLEEPING_BAG
 function ns.IsBag(id) return id == SLEEPING_BAG end
 function ns.QuickdrawOn() return Profile() ~= nil end
