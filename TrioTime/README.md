@@ -1,0 +1,42 @@
+# TrioTime
+
+Finds a time for your three-man runs. Each of you marks the hours you're free on a week grid, and TrioTime
+lists the best times for all three.
+
+## Getting started
+
+1. All three of you install TrioTime. Trial accounts can't send add-on messages, so they need the code (below).
+2. Type `/trio`, or click the pocket watch on the minimap.
+3. Click or drag over the hours you're free. **Earlier** and **Later**, or the mouse wheel, show other hours.
+4. Open **Buddies** and click a friend to invite them. They get a pop-up to accept.
+
+When all three of you are free, the hour lights up. **Best times** lists those times, longest first, then the
+ones where only one of you is missing. Pick one and click **Lock in this time**: the others are told, and
+everyone gets a reminder 15 minutes before.
+
+**Same as last week** fills the days you haven't marked yet with last week's hours.
+
+Everyone sees the grid on their own clock. Time zones that are half an hour off are rounded to the hour.
+
+## How hours are shared
+
+The game only delivers add-on messages to players who are online. So each copy keeps everyone's hours and
+passes them on: if you and one buddy are never on together, the third one carries your hours over.
+
+TrioTime finds your buddies when they're Battle.net friends, on your character's friends list, or in your party.
+
+Never online together? Open **Code**, copy the line and paste it in Discord. Your buddy pastes it into the same
+tab. A code can also add someone to your trio, so only share it with your buddies.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/trio` | Opens the window |
+| `/trio invite Name` | Invites a character by name |
+| `/trio name Name` | Changes the name the others see |
+| `/trio leave` | Leaves the trio; your own hours are kept |
+| `/trio button` | Shows or hides the minimap button |
+
+Your hours are shared by all your characters. TrioTime uses EllesmereUI's font and accent color when it's
+installed, but doesn't need it.

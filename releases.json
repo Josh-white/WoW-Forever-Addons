@@ -20,6 +20,11 @@
       "version": "1.12.2",
       "zip": "Quickbelt/Quickbelt.zip",
       "sha256": "0d65c7ef983bffbcbb168cff36c7e30238d726cfe3c2d64df2081db3c8151cec"
+    },
+    "TrioTime": {
+      "version": "0.1.0",
+      "zip": "TrioTime/TrioTime.zip",
+      "sha256": "dadbac2998cd125deba1de5b67a40b32c385f7ff4d2ffe860df9268fc3c435f7"
     }
   }
 }
