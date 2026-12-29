@@ -3,9 +3,14 @@
 -- the menus belongs to the character. Changes made in combat apply afterwards.
 local _, ns = ...
 
-local WIDTH, PAD, CELL, PER_ROW = 440, 16, 34, 12
+local PAD, CELL = 14, 34
+local SIDE, HEAD, FOOT = 172, 40, 42           -- tab column, title bar, bottom line
+local PANE = 368                               -- the page beside the tabs
+local LABEL, PER_ROW, LINES = 70, 8, 6         -- icon rows: label width, icons, rows that always fit
+local WIDTH, HEIGHT = SIDE + PANE, HEAD + 78 + LINES * CELL + FOOT
 local ICON = "Interface\\Icons\\Spell_Fire_Fire"
 local win, capture, minimap
+local page = "camp" -- the open tab: a menu's id, "setup" or "options"
 
 local function Text(parent, size, dim)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -99,9 +104,8 @@ local function Captured(b, key)
     ns.Sync()
 end
 
-local function KeyButton(parent, id)
-    local b = PushButton(parent, 120, "")
-    b.menu = id
+local function KeyButton(parent)
+    local b = PushButton(parent, 110, "")
     b:RegisterForClicks("AnyUp")
     b:EnableKeyboard(false)
     b:SetScript("OnKeyDown", Captured)
@@ -112,7 +116,7 @@ local function KeyButton(parent, id)
     b:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
             StopCapture()
-            ns.SetKey(id, "NONE")
+            ns.SetKey(self.menu, "NONE")
             ns.Sync()
         elseif capture == self then
             if MOUSE[button] then return Captured(self, MOUSE[button]) end
@@ -128,7 +132,7 @@ end
 -- What the key does without Quickbelt, so taking it over is no surprise.
 local function Replaces(key)
     local action = key and ns.Try(GetBindingAction, key)
-    if not action or action == "" then return "" end
+    if not action or action == "" then return nil end
     return "instead of " .. (_G["BINDING_NAME_" .. action] or action)
 end
 
@@ -160,10 +164,107 @@ local function Icon(i)
     return b
 end
 
+local function Tab(id, label)
+    local b = CreateFrame("Button", nil, win)
+    b.id = id
+    b:SetSize(SIDE - 1, 28)
+    b.fill = b:CreateTexture(nil, "ARTWORK")
+    b.fill:SetAllPoints()
+    b.bar = b:CreateTexture(nil, "OVERLAY")
+    b.bar:SetPoint("TOPLEFT")
+    b.bar:SetSize(3, 28)
+    b.text = Text(b, 13)
+    b.text:SetPoint("LEFT", PAD, 0)
+    b.text:SetText(label)
+    b.key = Text(b, 10, true)
+    b.key:SetPoint("RIGHT", -8, 0)
+    b:SetScript("OnEnter", function(self)
+        if page ~= self.id then self.fill:SetColorTexture(1, 1, 1, 0.05) end
+    end)
+    b:SetScript("OnLeave", function(self)
+        if page ~= self.id then self.fill:SetColorTexture(0, 0, 0, 0) end
+    end)
+    b:SetScript("OnClick", function(self)
+        StopCapture()
+        page = self.id
+        ns.RefreshSettings()
+    end)
+    b:SetPoint("TOPLEFT", 1, -HEAD - 6 - #win.tabs * 29 - (id == "options" and 10 or 0))
+    win.tabs[#win.tabs + 1] = b
+end
+
+local function Page()
+    local f = CreateFrame("Frame", nil, win)
+    f:SetPoint("TOPLEFT", SIDE, -HEAD)
+    f:SetPoint("BOTTOMRIGHT", 0, FOOT)
+    return f
+end
+
+local function BuildOptions()
+    local f, a, y = win.options, ns.Account(), -14
+    local function Option(label, get, set)
+        Check(f, label, get, set):SetPoint("TOPLEFT", PAD, y)
+        y = y - 28
+    end
+    Option("Open menus at the mouse, not mid-screen", function() return not a.center end,
+        function(on) a.center = not on or nil end)
+    Option("Leave out camp items I have none of", function() return a.hideEmpty end,
+        function(on) a.hideEmpty = on or nil end)
+    Option("Say when a new camp item joins the menu", function() return not a.quiet end,
+        function(on) a.quiet = not on or nil end)
+    Option("Say when I'm running low on supplies", function() return not a.noLow end,
+        function(on)
+            a.noLow = not on or nil
+            if on then ns.CheckLow() end
+        end)
+    Option("Minimap button", function() return not a.noButton end,
+        function(on)
+            a.noButton = not on or nil
+            ns.UpdateMinimap()
+        end)
+
+    local function Size(step)
+        return function()
+            a.size = math.max(70, math.min(150, (a.size or 100) + step))
+            ns.Sync()
+        end
+    end
+    local label = Text(f, 13)
+    label:SetPoint("TOPLEFT", PAD, y - 10)
+    label:SetText("Menu size")
+    local minus, plus = PushButton(f, 22, "-", Size(-10)), PushButton(f, 22, "+", Size(10))
+    minus:SetPoint("TOPLEFT", PAD + 90, y - 6)
+    win.size = Text(f, 13)
+    win.size:SetPoint("CENTER", minus, "CENTER", 41, 0)
+    plus:SetPoint("LEFT", minus, "RIGHT", 60, 0)
+end
+
+local function BuildSetup()
+    local f = win.setup
+    local about = Text(f, 12, true)
+    about:SetPoint("TOPLEFT", PAD, -56)
+    about:SetWidth(PANE - 2 * PAD)
+    about:SetWordWrap(true)
+    about:SetText("Each press does the next step: your best campfire kit, one camp item, then the sleeping bag. "
+        .. "At someone else's fire, press again to skip the campfire.")
+    local label = Text(f, 13)
+    label:SetPoint("TOPLEFT", PAD, -122)
+    label:SetText("Camp item to place")
+    -- The best one, or a chosen one. Each click moves on to the next.
+    win.pick = PushButton(f, 180, "", function()
+        local char, list = ns.Char(), ns.CampObjects()
+        local at = 0
+        for i, id in ipairs(list) do if id == char.campPick then at = i end end
+        char.campPick = list[at + 1]
+        ns.RefreshSettings()
+    end)
+    win.pick:SetPoint("TOPRIGHT", -PAD, -118)
+end
+
 local function BuildWindow()
     win = CreateFrame("Frame", "QuickbeltSettings", UIParent)
     win:Hide()
-    win.checks, win.icons, win.labels, win.menus = {}, {}, {}, {}
+    win.checks, win.icons, win.labels, win.tabs = {}, {}, {}, {}
     win:SetFrameStrata("HIGH")
     win:SetToplevel(true)
     win:SetPoint("CENTER")
@@ -182,145 +283,140 @@ local function BuildWindow()
     bg:SetPoint("TOPLEFT", 1, -1)
     bg:SetPoint("BOTTOMRIGHT", -1, 1)
     bg:SetColorTexture(0.06, 0.06, 0.07, 1)
+    local side = win:CreateTexture(nil, "BORDER", nil, 1)
+    side:SetPoint("TOPLEFT", 1, -HEAD)
+    side:SetPoint("BOTTOMRIGHT", win, "BOTTOMLEFT", SIDE, 1)
+    side:SetColorTexture(0.09, 0.09, 0.10, 1)
+    local line = win:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", 1, -HEAD)
+    line:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", -1, -HEAD - 1)
+    line:SetColorTexture(0.2, 0.2, 0.22, 1)
 
     win.title = Text(win, 16)
-    win.title:SetPoint("TOPLEFT", PAD, -14)
+    win.title:SetPoint("TOPLEFT", PAD, -12)
     win.title:SetText("Quickbelt")
-    PushButton(win, 22, "X", function() win:Hide() end):SetPoint("TOPRIGHT", -10, -10)
-    win.note = Text(win, 12, true)
-    win.note:SetPoint("TOPLEFT", PAD, -38)
-    win.note:SetWidth(WIDTH - 2 * PAD)
-    win.note:SetWordWrap(true)
+    local version = Text(win, 11, true)
+    version:SetPoint("BOTTOMLEFT", win.title, "BOTTOMRIGHT", 8, 1)
+    version:SetText(ns.Try(C_AddOns and C_AddOns.GetAddOnMetadata, "Quickbelt", "Version") or "")
+    PushButton(win, 22, "X", function() win:Hide() end):SetPoint("TOPRIGHT", -9, -9)
 
-    local a, y = ns.Account(), -76
     for _, m in ipairs(ns.KEYED) do
-        if ns.HasMenu(m.id) then
-            local id = m.id
-            local c = Check(win, ns.MenuTitle(m), function() return not (a.off and a.off[id]) end,
-                function(on)
-                    a.off = a.off or {}
-                    a.off[id] = not on or nil
-                end)
-            c:SetPoint("TOPLEFT", PAD, y - 3)
-            c:SetHitRectInsets(0, -130, -3, -3)
-            local k = KeyButton(win, id)
-            k:SetPoint("TOPLEFT", PAD + 160, y)
-            k.old = Text(k, 11, true)
-            k.old:SetPoint("LEFT", k, "RIGHT", 8, 0)
-            k.old:SetWidth(WIDTH - PAD * 2 - 290)
-            k.old:SetWordWrap(false)
-            win.menus[#win.menus + 1] = k
-            y = y - 27
-        end
+        if ns.HasMenu(m.id) then Tab(m.id, ns.MenuTitle(m)) end
     end
+    Tab("options", "Options")
 
-    -- Which camp item the setup key places: the best one, or a chosen one.
-    win.pick = PushButton(win, 200, "", function()
-        local char, list = ns.Char(), ns.CampObjects()
-        local at = 0
-        for i, id in ipairs(list) do if id == char.campPick then at = i end end
-        char.campPick = list[at + 1]
-        ns.RefreshSettings()
+    -- On/off and key, for every page but the options.
+    win.top, win.setup, win.options = Page(), Page(), Page()
+    local a = ns.Account()
+    win.on = Check(win.top, "On", function() return not (a.off and a.off[page]) end,
+        function(on)
+            a.off = a.off or {}
+            a.off[page] = not on or nil
+        end)
+    win.on:SetPoint("TOPLEFT", PAD, -17)
+    win.on:SetHitRectInsets(0, -60, -3, -3)
+    win.key = KeyButton(win.top)
+    win.key:SetPoint("TOPLEFT", PAD + 84, -14)
+    win.key.old = Text(win.key, 11, true)
+    win.key.old:SetPoint("LEFT", win.key, "RIGHT", 8, 0)
+    win.key.old:SetWidth(PANE - 2 * PAD - 84 - 118)
+    win.key.old:SetWordWrap(false)
+    BuildSetup()
+    BuildOptions()
+
+    win.note = Text(win, 11, true)
+    win.note:SetPoint("LEFT", win, "BOTTOMLEFT", SIDE + PAD, FOOT / 2)
+    win.note:SetWordWrap(true)
+    -- Brings back what was taken off this one menu. /qb reset does all of them.
+    win.reset = PushButton(win, 90, "Put all back", function()
+        for _, row in ipairs(ns.Content(page, true)) do
+            for _, e in ipairs(row[2]) do ns.Char().hidden[e.key] = nil end
+        end
+        ns.Sync()
     end)
-    win.pick:SetPoint("TOPLEFT", PAD + 160, y)
-    local label = Text(win, 13)
-    label:SetPoint("TOPLEFT", PAD, y - 4)
-    label:SetText("Camp setup places")
-    y = y - 35
+    win.reset:SetPoint("BOTTOMRIGHT", -PAD, 10)
+end
 
-    local function Option(label, get, set)
-        Check(win, label, get, set):SetPoint("TOPLEFT", PAD, y)
-        y = y - 23
-    end
-    Option("Open menus at the mouse (otherwise mid-screen)", function() return not a.center end,
-        function(on) a.center = not on or nil end)
-    Option("Leave out camp items I have none of", function() return a.hideEmpty end,
-        function(on) a.hideEmpty = on or nil end)
-    Option("Say in chat when a new camp item joins the menu", function() return not a.quiet end,
-        function(on) a.quiet = not on or nil end)
-    Option("Say in chat when I'm running low on supplies", function() return not a.noLow end,
-        function(on)
-            a.noLow = not on or nil
-            if on then ns.CheckLow() end
-        end)
-    Option("Minimap button", function() return not a.noButton end,
-        function(on)
-            a.noButton = not on or nil
-            ns.UpdateMinimap()
-        end)
-
-    local function Size(step)
-        return function()
-            a.size = math.max(70, math.min(150, (a.size or 100) + step))
-            ns.Sync()
+-- The open menu's icons, one labelled row per group. Returns the lines used.
+local function DrawIcons(isMenu)
+    local n, labels, line = 0, 0, 0
+    for _, row in ipairs(isMenu and ns.Content(page, true) or {}) do
+        if #row[2] > 0 then
+            local left = SIDE + PAD
+            if row[1] then
+                labels = labels + 1
+                local fs = win.labels[labels] or Text(win, 12, true)
+                win.labels[labels] = fs
+                fs:ClearAllPoints()
+                fs:SetPoint("LEFT", win, "TOPLEFT", left, -HEAD - 56 - line * CELL - CELL / 2 + 2)
+                fs:SetText(row[1])
+                fs:Show()
+                left = left + LABEL
+            end
+            for i, e in ipairs(row[2]) do
+                local col = (i - 1) % PER_ROW
+                if i > 1 and col == 0 then line = line + 1 end
+                n = n + 1
+                local b = Icon(n)
+                b.entry = e
+                b.icon:SetTexture(ns.Icon(e))
+                b.icon:SetDesaturated(e.off and true or false)
+                b.icon:SetAlpha(e.off and 0.3 or 1)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", left + col * CELL, -HEAD - 56 - line * CELL)
+                b:Show()
+            end
+            line = line + 1
         end
     end
-    local minus, plus = PushButton(win, 22, "-", Size(-10)), PushButton(win, 22, "+", Size(10))
-    minus:SetPoint("TOPLEFT", PAD, y)
-    win.size = Text(win, 13)
-    win.size:SetPoint("LEFT", minus, "RIGHT", 8, 0)
-    plus:SetPoint("LEFT", minus, "RIGHT", 124, 0)
-
-    win.iconTop = y - 38
-    win.who = Text(win, 14)
-    win.who:SetPoint("TOPLEFT", PAD, win.iconTop)
-    win.reset = PushButton(win, 120, "Put everything back", function() ns.Reset() end)
-    win.reset:SetPoint("TOPRIGHT", -PAD, win.iconTop + 4)
+    for i = n + 1, #win.icons do win.icons[i]:Hide() end
+    for i = labels + 1, #win.labels do win.labels[i]:Hide() end
+    return line, n
 end
 
 function ns.RefreshSettings()
     if not (win and win:IsShown()) then return end
-    win.edge:SetColorTexture(ns.Accent())
-    win.title:SetTextColor(ns.Accent())
-    win.who:SetTextColor(ns.Accent())
-    win.note:SetText(InCombatLockdown() and "You're in combat. Changes take effect when it ends."
-        or ns.QuickdrawOn() and "EllesmereUI's Quickdraw is on, so it draws the campfire menu and keeps the keys. "
-            .. "Switch Quickdraw off to use Quickbelt's own menus."
-        or "Click a key to change it, right-click to clear it. In a menu, left-click uses an icon.")
-    for _, c in ipairs(win.checks) do c:Update() end
-    for _, k in ipairs(win.menus) do
-        local key = ns.KeyFor(k.menu)
-        k.text:SetText(capture == k and "press a key..." or KeyText(key))
-        k.old:SetText(capture == k and "Escape cancels" or Replaces(key))
+    local r, g, b = ns.Accent()
+    local off = ns.Account().off or {}
+    win.edge:SetColorTexture(r, g, b)
+    win.title:SetTextColor(r, g, b)
+    for _, t in ipairs(win.tabs) do
+        local open, dim = t.id == page, off[t.id]
+        t.fill:SetColorTexture(1, 1, 1, open and 0.08 or 0)
+        t.bar:SetColorTexture(r, g, b, open and 1 or 0)
+        t.text:SetTextColor(open and r or dim and 0.45 or 0.9, open and g or dim and 0.45 or 0.9,
+            open and b or dim and 0.45 or 0.9)
+        t.key:SetText(t.id == "options" and "" or dim and "off" or KeyText(ns.KeyFor(t.id)))
     end
+
+    local isMenu = page ~= "options" and page ~= "setup"
+    win.top:SetShown(page ~= "options")
+    win.setup:SetShown(page == "setup")
+    win.options:SetShown(page == "options")
+    if page ~= "options" then
+        local key = ns.KeyFor(page)
+        win.key.menu = page
+        win.key.text:SetText(capture and "press a key..." or KeyText(key))
+        win.key.old:SetText(capture and "Escape cancels" or Replaces(key) or "click to change")
+    end
+    for _, c in ipairs(win.checks) do c:Update() end
     local pick = ns.Char().campPick
     win.pick.text:SetText(pick and ns.ItemName(pick) or "the best I have")
-    win.size:SetText("Icon size " .. (ns.Account().size or 100) .. "%")
-    win.who:SetText("On " .. UnitName("player") .. "'s menus")
+    win.size:SetText((ns.Account().size or 100) .. "%")
 
-    local n, rows, y = 0, 0, win.iconTop - 26
-    for _, m in ipairs(ns.MENUS) do
-        for _, row in ipairs(ns.Content(m.id, true)) do
-            if #row[2] > 0 then
-                rows = rows + 1
-                local fs = win.labels[rows] or Text(win, 11, true)
-                win.labels[rows] = fs
-                fs:ClearAllPoints()
-                fs:SetPoint("TOPLEFT", PAD, y)
-                fs:SetText(row[1] or ns.MenuTitle(m))
-                fs:Show()
-                y = y - 15
-                for i, e in ipairs(row[2]) do
-                    n = n + 1
-                    local b, col = Icon(n), (i - 1) % PER_ROW
-                    if i > 1 and col == 0 then y = y - CELL end
-                    b.entry = e
-                    b.icon:SetTexture(ns.Icon(e))
-                    b.icon:SetDesaturated(e.off and true or false)
-                    b.icon:SetAlpha(e.off and 0.3 or 1)
-                    b:ClearAllPoints()
-                    b:SetPoint("TOPLEFT", PAD + col * CELL, y)
-                    b:Show()
-                end
-                y = y - CELL - 4
-            end
-        end
-    end
-    for i = n + 1, #win.icons do win.icons[i]:Hide() end
-    for i = rows + 1, #win.labels do win.labels[i]:Hide() end
-    local h = -y + 10
+    local lines, icons = DrawIcons(isMenu)
+    win.reset:SetShown(isMenu and icons > 0)
+    win.note:SetWidth(PANE - 2 * PAD - (isMenu and 100 or 0))
+    win.note:SetText(InCombatLockdown() and "You're in combat. Changes take effect when it ends."
+        or ns.QuickdrawOn() and "EllesmereUI's Quickdraw is on and has the keys. Switch it off to use these menus."
+        or isMenu and icons == 0 and "Nothing for this menu right now."
+        or isMenu and "Click an icon to take it off " .. UnitName("player") .. "'s menu, or to put it back."
+        or page == "setup" and "Click the key to change it, right-click it to clear it."
+        or "These are shared by all your characters.")
+
+    local h = HEIGHT + math.max(0, lines - LINES) * CELL
     win:SetSize(WIDTH, h)
-    win:SetScale(math.min(1, (UIParent:GetHeight() - 40) / h)) -- small screens, such as the Deck
+    win:SetScale(math.min(1, (UIParent:GetHeight() - 40) / h)) -- small screens
 end
 
 function ns.ToggleSettings()
