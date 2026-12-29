@@ -16,6 +16,13 @@ Coinwise reads the sales record that **Goldwright** keeps (it never changes it) 
   deposits in a line each. An item that came back unsold and is also on the restock list shows once.
   (This used to be the separate MailRecap add-on, which is now built in. If you had MailRecap,
   Coinwise copies its history over and turns the old add-on off for you.)
+- **Craft profit**: every time you craft an item, Coinwise notes what it cost: the materials at what
+  you really paid for them on the auction house in the 14 days before, vendor price for vendor goods
+  (thread, salt), else today's market value. When it sells, you see the real profit (after the
+  auction cut and any deposits lost relisting it): on the mailbox's sale line ("profit +2g 1s"), in
+  the item's tooltip (with a **break-even** price: list above it and you can't lose), and in
+  `/cw crafts`. The first time you load it, things you crafted and posted in the last 3 days are
+  added as estimates.
 - **Sell list**: every item the mailbox panel says to vendor (**Vendor now**) goes on a list for
   that character. Open any merchant and a small panel beside the vendor names each one and what it
   sells for, the items glow in the default bags (with a bag add-on, their tooltip says
@@ -56,6 +63,9 @@ It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a 
 | `/cw sell` | show the sell list in chat |
 | `/cw sell clear` | empty the sell list |
 | `/cw sell on\|off` | the sell list and its merchant panel |
+| `/cw crafts` | profit on what you crafted: each item's cost, sales, profit, and break-even for the unsold ones |
+| `/cw craft add [Item] 1g20s 2` | note a craft by hand (shift-click the item; cost and count are optional, without a cost it prices the recipe) |
+| `/cw craft remove [Item]` | drop the newest craft of that item |
 | `/cw reset` | move the windows back to where they started |
 | `/recap` | open the mailbox recap anywhere |
 | `/recap lost` | auction deposits lost this month, per item |
