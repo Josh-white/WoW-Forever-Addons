@@ -260,6 +260,12 @@ local function Paint(b)
     end
 end
 
+-- The menu's name, and on the campfire menu the wait for the next camp item.
+local function Label(menu)
+    local wait = menu.id == "camp" and ns.CampWaitText()
+    menu.label:SetText(menu.title .. (wait and "\n|cff999999" .. wait .. "|r" or ""))
+end
+
 local CLOSE_ON_CLICK = [[
     if button ~= "LeftButton" then
         self:GetFrameRef("menu"):Hide()
@@ -300,7 +306,7 @@ local function MakeButton(menu, i)
     end)
     b:SetScript("OnLeave", function(self)
         self.edge:SetColorTexture(0, 0, 0, 0.8)
-        menu.label:SetText(menu.title)
+        Label(menu)
     end)
     b:HookScript("PostClick", function(self, button)
         if button == "LeftButton" and self.entry and self.entry.kind == "item" then ns.Restock(self.entry.id) end
@@ -344,7 +350,7 @@ local function MakeMenus()
         f:Hide()
         f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true)
-        f.title, f.buttons, f.rows = ns.MenuTitle(m), {}, {}
+        f.id, f.title, f.buttons, f.rows = m.id, ns.MenuTitle(m), {}, {}
 
         local toggle = CreateFrame("Button", "QuickbeltToggle" .. i, UIParent, "SecureHandlerClickTemplate")
         toggle:RegisterForClicks("AnyDown")
@@ -373,7 +379,7 @@ local function MakeMenus()
         Font(f.label, 14)
         f.label:SetWordWrap(true)
         f:HookScript("OnShow", function(self)
-            self.label:SetText(self.title)
+            Label(self)
             self.label:SetTextColor(Accent())
             for _, b in ipairs(self.buttons) do if b:IsShown() then Paint(b) end end
         end)

@@ -25,6 +25,9 @@ Press **Alt-5** to set up camp one step at a time: your best campfire kit, then 
 sleeping bag. Click the ground to place each one. At someone else's fire, press again to skip the campfire.
 The game lets you place one camp item an hour, so the settings let you choose which one it uses.
 
+After you place one, the campfire menu and the minimap button's tooltip show how long until the next, and a
+chat message says when it's ready.
+
 ## Running low
 
 Quickbelt says in chat when a character is short of something, and reminds you when you come into an inn
@@ -40,7 +43,7 @@ Each menu has its own tab, and the options shared by everything are on the last 
 - Switch a menu on or off, and click its key to choose another (right-click clears it).
 - Click an icon to take it off this character's menu, or to put it back.
 - Leave out camp items you have none of, change the icon size, or open menus mid-screen instead of at the mouse.
-- Turn the minimap button, the low supply warnings and the chat messages on or off.
+- Turn the minimap button, the low supply warnings, the camp item reminder and the chat messages on or off.
 
 Keys and looks are shared by all your characters. What's on the menus is saved per character.
 

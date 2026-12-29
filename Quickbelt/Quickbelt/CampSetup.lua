@@ -71,3 +71,58 @@ local b = CreateFrame("Button", "QuickbeltSetup", UIParent, "SecureActionButtonT
 b:RegisterForClicks("AnyUp")
 b:SetAttribute("useOnKeyDown", false)
 b:SetScript("PreClick", PreClick)
+
+-------------------------------------------------------------------------------
+-- When the next camp item can be placed. Kept per character in server time, so
+-- it carries on through a reload or a night logged out.
+-------------------------------------------------------------------------------
+local timerFor
+
+-- Seconds until this character can place a camp item again, or nil.
+function ns.CampWait()
+    local char = ns.Char()
+    local left = char and char.campReady and char.campReady - GetServerTime()
+    return left and left > 0 and left or nil
+end
+
+function ns.CampWaitText()
+    local left = ns.CampWait()
+    return left and ("Next camp item in %d min"):format(math.ceil(left / 60))
+end
+
+local function Ready(at)
+    local char = ns.Char()
+    if timerFor ~= at then return end -- a newer one is running
+    timerFor = nil
+    if char.campReady ~= at then return end
+    char.campReady = nil
+    if not ns.Account().noCampReady then ns.Say("you can place a camp item again.") end
+end
+
+local function Watch()
+    local char = ns.Char()
+    if not char or InCombatLockdown() then return end
+    local longest = 0
+    for i = CAMPFIRES + 1, #ns.CAMP do longest = math.max(longest, Left(ns.CAMP[i][1])) end
+    local now = GetServerTime()
+    if longest > 60 then
+        local at = math.floor(now + longest + 0.5)
+        -- The same cooldown read twice can differ by a second.
+        if not char.campReady or math.abs(char.campReady - at) > 5 then char.campReady = at end
+    end
+    local at = char.campReady
+    if not at then return end
+    if at <= now then
+        if timerFor ~= at then char.campReady = nil end -- ran out while logged out
+    elseif timerFor ~= at then
+        timerFor = at
+        C_Timer.After(at - now + 1, function() Ready(at) end)
+    end
+end
+
+local w = CreateFrame("Frame")
+w:SetScript("OnEvent", Watch)
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_COOLDOWN", "PLAYER_REGEN_ENABLED" }) do
+    pcall(w.RegisterEvent, w, e)
+end
+ns.WatchCamp = Watch
