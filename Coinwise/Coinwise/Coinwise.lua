@@ -2500,11 +2500,13 @@ local function addTip(tt, data)
     local full = link and link:match("%[(.-)%]")
     local onList = db.sell ~= false and (SL.Has(full) or SL.Has(name))
     local lines = db.tips ~= false and tipInfo(name)
-    if not (lines or onList) then return end
+    local craft = db.tips ~= false and CoinwiseCrafts and CoinwiseCrafts.TipLines(name)
+    if not (lines or onList or craft) then return end
     local r, g, b = accentColor()
     tt:AddLine("Coinwise", r, g, b)
     if onList then tt:AddLine("  On your sell list: vendor it", 1, 0.54, 0.36) end
     for _, l in ipairs(lines or {}) do tt:AddLine("  " .. l[1], l[2], l[3], l[4]) end
+    for _, l in ipairs(craft or {}) do tt:AddLine("  " .. l[1], l[2], l[3], l[4]) end
   end)
   if not ok and not tipError then
     tipError = true
@@ -2774,6 +2776,20 @@ ev:SetScript("OnEvent", function(self, event, ...)
       local ok, err = pcall(CoinwiseRecap.Init, db)
       if not ok then print("|cffffd200Coinwise|r recap error: " .. tostring(err)) end
     end
+    if CoinwiseCrafts then
+      local ok, err = pcall(CoinwiseCrafts.Init, db)
+      if not ok then print("|cffffd200Coinwise|r crafts error: " .. tostring(err)) end
+      later(6, function()
+        local okB, n = pcall(CoinwiseCrafts.Backfill)
+        if okB and n and n > 0 then
+          say(string.format("now tracks profit on what you craft. Added %d item%s you crafted and posted in the last few days. /cw crafts to see them.",
+            n, n == 1 and "" or "s"))
+        end
+      end)
+      pcall(self.RegisterEvent, self, "UNIT_SPELLCAST_SUCCEEDED")
+      pcall(self.RegisterEvent, self, "TRADE_SKILL_SHOW")
+      pcall(self.RegisterEvent, self, "TRADE_SKILL_LIST_UPDATE")
+    end
     pcall(retireOldMailRecap)
     pcall(pruneLoot)
     pcall(buildMinimap)
@@ -2797,6 +2813,16 @@ ev:SetScript("OnEvent", function(self, event, ...)
     end)
     self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
     self:RegisterEvent("PLAYER_UPDATE_RESTING")
+  elseif event == "TRADE_SKILL_SHOW" then
+    if CoinwiseCrafts then later(1.5, function() pcall(CoinwiseCrafts.WindowNote, say) end) end
+  elseif event == "TRADE_SKILL_LIST_UPDATE" then
+    if CoinwiseCrafts and not self.learnPending then
+      self.learnPending = true
+      later(2, function() self.learnPending = false; pcall(CoinwiseCrafts.Learn) end)
+    end
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    local unit, _, spellID = ...
+    if unit == "player" and CoinwiseCrafts then pcall(CoinwiseCrafts.OnCast, spellID) end
   elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_UPDATE_RESTING" then
     if not self.scanPending then
       self.scanPending = true
@@ -2869,8 +2895,48 @@ end)
 local TAB_CMD = { report = 1, farm = 2, time = 3, times = 3, alerts = 4, alert = 4 }
 SLASH_COINWISE1 = "/cw"
 SLASH_COINWISE2 = "/coinwise"
+local function craftSlash(rest)
+  local C = CoinwiseCrafts
+  if not C then return end
+  local sub, more = rest:match("^(%S*)%s*(.-)$")
+  sub = sub:lower()
+  if sub == "add" then
+    -- the item (a link or a name), then an optional cost (1g20s, 85s, 1.5 = gold) and count
+    local item, tail
+    if more:find("|H") then
+      item, tail = more:match("^(.-|h|r)%s*(.-)$")
+      item = item or more
+    else
+      local n, c, k = more:match("^(.-)%s+(%d[%d%.]*[gsc]?[%d%.gsc]*)%s*(%d*)$")
+      if n and n ~= "" then item, tail = n, c .. " " .. (k or "") else item, tail = more, "" end
+    end
+    local cost, count = (tail or ""):match("^(%S*)%s*(%d*)")
+    if cost and cost:match("^%d+$") and (count == nil or count == "") and not (tail or ""):find("[gsc%.]") then
+      -- a lone whole number after the item: the count when there's no coin letter
+      cost, count = nil, cost
+    end
+    local name, n, total = C.AddManual(item, cost ~= "" and cost or nil, count)
+    if not name then say(n) return end
+    say(string.format("noted %d %s, cost %s in all. /cw crafts to see it.", n, itemText(name), C.Coins(total)))
+  elseif sub == "ideas" or sub == "idea" then
+    C.ShowIdeas(say)
+  elseif sub == "remove" or sub == "del" then
+    local c = C.Remove(more)
+    say(c and ("removed the newest " .. itemText(c.item) .. " craft.") or "no craft of that name noted.")
+  else
+    say("/cw crafts  ·  /cw craft ideas (what pays more crafted than selling the mats)  ·  /cw craft add [Item] 1g20s 1  (cost and count optional: without a cost it prices the recipe)  ·  /cw craft remove [Item]")
+  end
+end
+
 SlashCmdList.COINWISE = function(msg)
   if not db then return end
+  local raw = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local first, rest = raw:match("^(%S*)%s*(.-)$")
+  if first:lower() == "craft" then return craftSlash(rest) end
+  if first:lower() == "crafts" then
+    if CoinwiseCrafts then CoinwiseCrafts.Report(say) end
+    return
+  end
   msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local cmd, arg = msg:match("^(%S*)%s*(.-)$")
   if TAB_CMD[cmd] then return CW.Toggle(TAB_CMD[cmd]) end
@@ -2923,7 +2989,7 @@ SlashCmdList.COINWISE = function(msg)
     say("windows moved back to where they started.")
     return
   elseif cmd == "help" or cmd == "?" then
-    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
+    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw crafts (profit on what you craft) | craft add [Item] 1g20s  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
   else
     CW.Toggle()
   end

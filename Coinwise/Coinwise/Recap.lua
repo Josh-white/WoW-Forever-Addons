@@ -720,8 +720,9 @@ local function short(mailList)
   local SHOW = 5
   for i = 1, math.min(SHOW, #sold) do
     local m = sold[i]
-    lines[#lines + 1] = string.format("%sSold|r  %s%s|r%s  %s", GOLD, WHITE, m.item, (m.qty or 1) > 1 and (" x" .. m.qty) or "",
-      GREEN .. coins(m.net or m.money) .. "|r")
+    local profit = CoinwiseCrafts and CoinwiseCrafts.LetterProfit and CoinwiseCrafts.LetterProfit(m.item, m.net or m.money, m.qty)
+    lines[#lines + 1] = string.format("%sSold|r  %s%s|r%s  %s%s", GOLD, WHITE, m.item, (m.qty or 1) > 1 and (" x" .. m.qty) or "",
+      GREEN .. coins(m.net or m.money) .. "|r", profit and ("  " .. GREY .. "profit|r " .. profit) or "")
   end
   if #sold > SHOW then
     lines[#lines + 1] = string.format("%s+%d more sales|r", GREY, #sold - SHOW)
@@ -849,6 +850,7 @@ CoinwiseRecap = {
     return visitLine(mailList, depBack, tracked)
   end,
   Plan = function(list) return plan(list) end,
+  Deposits = function() return deposits() end,
   Lost = lostThisMonth,
   Money = money,
   HouseKey = houseKey,
