@@ -25,7 +25,29 @@ local CLASS = {
             { 13813, 14316, 14317 } },
         { "Scout", { 1543 }, { 6197 }, { 1002 }, { 1513, 14326, 14327 } },
     },
+    ROGUE = {
+        { "Stealth", { 1784, 1785, 1786, 1787 }, { 6770, 2070, 11297 }, { 921 }, { 1725 }, { 1842 } },
+        { "Escape", { 1856, 1857 }, { 2983, 8696, 11305 }, { 5277 }, { 2094 } },
+        { "Tools", { 1804 }, { 2836 }, { 2842 } },
+    },
+    DRUID = {
+        { "Forms", { 5487, 9634 }, { 768 }, { 783 }, { 1066 }, { 24858 } },
+        { "Buffs", { 1126, 5232, 6756, 5234, 8907, 9884, 9885 }, { 21849, 21850 },
+            { 467, 782, 1075, 8914, 9756, 9910 }, { 16864 }, { 22812 }, { 29166 } },
+        { "Care", { 8946 }, { 2893 }, { 2782 }, { 20484, 20739, 20742, 20747, 20748 } },
+        { "Scout", { 5215, 6783, 9913 }, { 5225 }, { 18960 } },
+    },
 }
+
+-- Rogue poisons are items put on a weapon. Ranks lowest first.
+local POISONS = {
+    { 6947, 6949, 6950, 8926, 8927, 8928 },  -- Instant
+    { 2892, 2893, 8984, 8985, 20844 },       -- Deadly
+    { 3775, 3776 },                          -- Crippling
+    { 5237, 6951, 9186 },                    -- Mind-numbing
+    { 10918, 10920, 10921, 10922 },          -- Wound
+}
+local WEAPONS = { { "Main hand", 16 }, { "Off hand", 17 } }
 
 local owner = CreateFrame("Frame", "QuickbeltBindings", UIParent)
 local header = CreateFrame("Frame", "QuickbeltHeader", UIParent, "SecureHandlerBaseTemplate")
@@ -123,6 +145,21 @@ function content.class(all)
         end
         if #list > 0 then rows[#rows + 1] = { group[1], list } end
     end
+    if class == "ROGUE" then
+        for _, weapon in ipairs(WEAPONS) do
+            local list = {}
+            for _, ranks in ipairs(POISONS) do
+                for r = #ranks, 1, -1 do
+                    if C_Item.GetItemCount(ranks[r]) > 0 then
+                        Entry(list, "item", ranks[r], all, { slot = weapon[2],
+                            key = "slot" .. weapon[2] .. ":" .. ranks[1], note = weapon[1] })
+                        break
+                    end
+                end
+            end
+            if #list > 0 then rows[#rows + 1] = { weapon[1], list } end
+        end
+    end
     return rows
 end
 
@@ -160,7 +197,9 @@ local function Font(fs, size)
 end
 
 local function NameOf(e)
-    if e.kind == "item" then return ns.ItemName(e.id) end
+    if e.kind == "item" then
+        return (ns.ItemName(e.id) or "?") .. (e.note and " (" .. e.note:lower() .. ")" or "")
+    end
     return ns.Try(C_Spell.GetSpellName, e.id) or "?"
 end
 
@@ -322,6 +361,7 @@ local function Place(f, used, e, x, y)
     b:SetAttribute("type", e.kind)
     b:SetAttribute("item", e.kind == "item" and ("item:" .. e.id) or nil)
     b:SetAttribute("spell", e.kind == "spell" and (e.cast or e.id) or nil)
+    b:SetAttribute("target-slot", e.slot) -- the weapon a poison goes on
     b:ClearAllPoints()
     b:SetPoint("CENTER", f, "CENTER", x, y)
     b:Show()

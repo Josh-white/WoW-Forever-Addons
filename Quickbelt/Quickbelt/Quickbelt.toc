@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Quickbelt
-## Notes: Pop-up menus for the things this character can do: camp items from your own professions plus the sleeping bag, your professions, and hunter pet, tracking, aspect and trap spells, and travel, food, water, potions and bandages. Works on its own, or fills EllesmereUI Quickdraw's campfire menu while that's on. /qb for settings.
+## Notes: Pop-up menus for the things this character can do: camp items from your own professions plus the sleeping bag, your professions, hunter, rogue and druid class tools, and travel, food, water, potions and bandages. Works on its own, or fills EllesmereUI Quickdraw's campfire menu while that's on. /qb for settings.
 ## Author: JJ
-## Version: 1.3.0
+## Version: 1.4.0
 ## OptionalDeps: EllesmereUI, EllesmereUIQuickdraw, EllesmereUIMinimap
 ## SavedVariables: QuickbeltDB
 ## SavedVariablesPerCharacter: QuickbeltCharDB
