@@ -12,7 +12,8 @@ Pop-up menus that only show what the character you're playing can do.
 Press the key to open a menu at your mouse and left-click an icon to use it. The same key, right-click
 or Escape closes it. Menus work in combat.
 
-- A gray camp item with a 0 is one you can make but have none of.
+- A gray camp item with a 0 is one you can make but have none of. Point at it to see what it needs, and
+  click it to open its recipe.
 - Shift+right-click an icon to take it off this character's menu.
 - New recipes and spells join the menus when you learn them.
 

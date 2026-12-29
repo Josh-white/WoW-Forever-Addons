@@ -272,11 +272,17 @@ local function MakeButton(menu, i)
 
     b:SetScript("OnEnter", function(self)
         self.edge:SetColorTexture(Accent())
-        if self.entry then menu.label:SetText(NameOf(self.entry)) end
+        local e = self.entry
+        if not e then return end
+        local needs = e.kind == "item" and C_Item.GetItemCount(e.id) == 0 and ns.Needs(e.id)
+        menu.label:SetText(NameOf(e) .. (needs and menu.ring and "\n|cff999999" .. needs .. "|r" or ""))
     end)
     b:SetScript("OnLeave", function(self)
         self.edge:SetColorTexture(0, 0, 0, 0.8)
         menu.label:SetText(menu.title)
+    end)
+    b:HookScript("PostClick", function(self, button)
+        if button == "LeftButton" and self.entry and self.entry.kind == "item" then ns.Restock(self.entry.id) end
     end)
     -- Shift+right-click takes an entry off this character's menu.
     b:HookScript("OnMouseUp", function(self, button)
@@ -377,7 +383,8 @@ local function Layout(f, rows)
     local used = 0
     for _, fs in ipairs(f.rows) do fs:Hide() end
     f.label:ClearAllPoints()
-    if #rows <= 1 then
+    f.ring = #rows <= 1
+    if f.ring then
         local list = rows[1] and rows[1][2] or {}
         local n = #list
         local radius = math.max(80, n * PITCH / (2 * math.pi))
