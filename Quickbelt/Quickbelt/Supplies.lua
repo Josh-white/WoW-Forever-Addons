@@ -7,6 +7,7 @@ local CONSUMABLE, POTION, FOOD_AND_DRINK, BANDAGE = 0, 1, 5, 7 -- item class and
 local MISC, MOUNT = 15, 5
 local DRINK_SPELL = 430
 local RIDING = 762 -- skill line
+local APPRENTICE, JOURNEYMAN = 33388, 33391 -- riding spells
 local PER_ROW = 6
 
 -- Teleports first, then portals, then the other classes' own ways home.
@@ -48,21 +49,40 @@ local function Scan()
     return kinds
 end
 
--- The journal lists the whole account's mounts, so a character who can't ride
--- yet gets none, except a class mount they know as a spell.
+-- The journal lists the whole account's mounts, and the game calls each of them a
+-- known spell on every character. So riding decides: nobody without the skill
+-- gets any, and each mount may ask for more ("Requires Journeyman Riding skill").
 local function CanRide()
-    if ns.Known(33388) or ns.Known(33391) then return true end -- Apprentice and Journeyman Riding
+    if ns.Known(APPRENTICE) or ns.Known(JOURNEYMAN) then return true end
     local info = ns.Try(C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID, RIDING)
     return type(info) == "table" and (info.rank or 0) > 0
 end
 
+local function Names(text, spell)
+    local name = ns.Try(C_Spell.GetSpellName, spell)
+    return type(text) == "string" and name and text:find(name, 1, true) ~= nil
+end
+
+local function CanRideThis(id, spell)
+    -- The reason the game gives now. It can be another one, such as swimming, so
+    -- the mount's own text is read as well.
+    local ok, usable, why = pcall(C_MountJournal.GetMountUsabilityByID, id, false)
+    if ok and not usable and (Names(why, APPRENTICE) or Names(why, JOURNEYMAN)) then return false end
+    if ns.Known(JOURNEYMAN) then return true end
+    local tip = ns.Try(C_TooltipInfo and C_TooltipInfo.GetMountBySpellID, spell)
+    for _, line in ipairs(type(tip) == "table" and tip.lines or {}) do
+        if Names(line.leftText, JOURNEYMAN) then return false end
+    end
+    return true
+end
+
 -- Mounts from the journal, favorites first.
-local function Mounts(rides)
+local function Mounts()
     local list = {}
     local journal = C_MountJournal
     for _, id in ipairs(ns.Try(journal and journal.GetMountIDs) or {}) do
         local name, spell, _, _, _, _, favorite, _, _, hide, collected = journal.GetMountInfoByID(id)
-        if collected and not hide and spell and (rides or ns.Known(spell)) then
+        if collected and not hide and spell and CanRideThis(id, spell) then
             list[#list + 1] = { name = ns.Try(C_Spell.GetSpellName, spell) or name, spell = spell, favorite = favorite }
         end
     end
@@ -91,7 +111,7 @@ function ns.content.supplies(all)
     if #travel > 0 then rows[1] = { "Travel", travel } end
 
     local mounts, rides = {}, CanRide()
-    for _, m in ipairs(Mounts(rides)) do
+    for _, m in ipairs(rides and Mounts() or {}) do
         -- Mounts aren't in the spellbook, so they only cast by name.
         if #mounts < PER_ROW then ns.Entry(mounts, "spell", m.spell, all, { cast = m.name }) end
     end
