@@ -15,6 +15,17 @@ or Escape closes it. Menus work in combat.
 - Shift+right-click an icon to take it off this character's menu.
 - New recipes and spells join the menus when you learn them.
 
+## Settings
+
+Type `/qb` or click the campfire button on the minimap.
+
+- Switch each menu on or off, and click its key to choose another (right-click clears it).
+- Click an icon to take it off this character's menu, or to put it back.
+- Leave out camp items you have none of, change the icon size, or open menus mid-screen instead of at the mouse.
+- Turn the minimap button and the chat messages on or off.
+
+Keys and looks are shared by all your characters. What's on the menus is saved per character.
+
 ## With EllesmereUI
 
 Quickbelt picks up EllesmereUI's font and accent color, but doesn't need it. While EllesmereUI's
@@ -23,7 +34,9 @@ with "camp" in its name) for each character. Switch Quickdraw off and Quickbelt'
 
 | Command | What it does |
 | --- | --- |
-| `/qb` | Lists your menus, their keys and this character's camp items |
+| `/qb` | Opens the settings |
+| `/qb list` | Lists your menus, their keys and this character's camp items |
 | `/qb key camp ALT-2` | Sets a menu's key: `camp`, `professions` or `class`; `none` clears it |
+| `/qb button` | Shows or hides the minimap button |
 | `/qb reset` | Brings back everything you took off on this character |
 | `/qb add` | Makes a campfire menu in Quickdraw if the profile has none |

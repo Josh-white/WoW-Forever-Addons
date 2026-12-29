@@ -65,20 +65,25 @@ local function Known(id)
         or ns.Try(IsPlayerSpell, id) == true
 end
 
-local function Entry(list, kind, id)
+-- all: keep the entries taken off this character's menu too, marked off.
+local function Entry(list, kind, id, all)
     local key = kind == "item" and id or ("spell:" .. id)
-    if not ns.Char().hidden[key] then list[#list + 1] = { kind = kind, id = id, key = key } end
+    local off = ns.Char().hidden[key]
+    if all or not off then list[#list + 1] = { kind = kind, id = id, key = key, off = off } end
 end
 
 local content = {}
 
-function content.camp()
+function content.camp(all)
     local list = {}
-    for _, id in ipairs(ns.CampItems()) do Entry(list, "item", id) end
+    local skipEmpty = ns.Account().hideEmpty and not all
+    for _, id in ipairs(ns.CampItems(all)) do
+        if not skipEmpty or ns.IsBag(id) or C_Item.GetItemCount(id) > 0 then Entry(list, "item", id, all) end
+    end
     return { { nil, list } }
 end
 
-function content.professions()
+function content.professions(all)
     local list, seen = {}, {}
     local p = GetProfessions and { GetProfessions() } or {}
     local bank = Enum.SpellBookSpellBank.Player
@@ -89,7 +94,7 @@ function content.professions()
                 local info = ns.Try(C_SpellBook.GetSpellBookItemInfo, n + (offset or 0), bank)
                 if info and info.spellID and not info.isPassive and not seen[info.spellID] then
                     seen[info.spellID] = true
-                    Entry(list, "spell", info.spellID)
+                    Entry(list, "spell", info.spellID, all)
                 end
             end
         end
@@ -97,7 +102,7 @@ function content.professions()
     return { { nil, list } }
 end
 
-function content.class()
+function content.class(all)
     local rows = {}
     local _, class = UnitClass("player")
     for _, group in ipairs(CLASS[class] or {}) do
@@ -106,7 +111,7 @@ function content.class()
             local ranks = group[i]
             for r = #ranks, 1, -1 do
                 if Known(ranks[r]) then
-                    Entry(list, "spell", ranks[r])
+                    Entry(list, "spell", ranks[r], all)
                     break
                 end
             end
@@ -114,6 +119,17 @@ function content.class()
         if #list > 0 then rows[#rows + 1] = { group[1], list } end
     end
     return rows
+end
+
+function ns.Content(id, all) return content[id](all) end
+
+function ns.HasMenu(id)
+    local _, class = UnitClass("player")
+    return id ~= "class" or CLASS[class] ~= nil
+end
+
+function ns.MenuTitle(m)
+    return m.id == "class" and (UnitClass("player")) or m.title
 end
 
 -------------------------------------------------------------------------------
@@ -235,8 +251,9 @@ local OPEN = [[
     end
     local x, y = ui:GetMousePosition()
     menu:ClearAllPoints()
-    if x then
-        menu:SetPoint("CENTER", ui, "BOTTOMLEFT", x * ui:GetWidth(), y * ui:GetHeight())
+    local scale = menu:GetAttribute("qbscale") or 1
+    if x and not menu:GetAttribute("qbcenter") then
+        menu:SetPoint("CENTER", ui, "BOTTOMLEFT", x * ui:GetWidth() / scale, y * ui:GetHeight() / scale)
     else
         menu:SetPoint("CENTER", ui, "CENTER", 0, 0)
     end
@@ -249,8 +266,7 @@ local function MakeMenus()
         f:Hide()
         f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true)
-        f.title, f.buttons, f.rows = m.title, {}, {}
-        if m.id == "class" then f.title = (UnitClass("player")) end
+        f.title, f.buttons, f.rows = ns.MenuTitle(m), {}, {}
 
         local toggle = CreateFrame("Button", "QuickbeltToggle" .. i, UIParent, "SecureHandlerClickTemplate")
         toggle:RegisterForClicks("AnyDown")
@@ -353,6 +369,9 @@ local function Layout(f, rows)
     return used
 end
 
+-- For Settings.lua
+ns.Accent, ns.Font, ns.NameOf, ns.Icon = Accent, Font, NameOf, Icon
+
 -- Out of combat only (Sync checks). While Quickdraw is on it keeps the keys.
 function ns.Refresh(quickdrawOn)
     if quickdrawOn then
@@ -361,10 +380,15 @@ function ns.Refresh(quickdrawOn)
         return
     end
     if not next(frames) then MakeMenus() end
+    local a = ns.Account()
+    local scale = (a.size or 100) / 100
     ClearOverrideBindings(owner)
     for _, m in ipairs(ns.MENUS) do
         local f = frames[m.id]
-        local used = Layout(f, content[m.id]())
+        f:SetScale(scale)
+        f:SetAttribute("qbscale", scale)
+        f:SetAttribute("qbcenter", a.center or nil)
+        local used = Layout(f, a.off and a.off[m.id] and {} or content[m.id]())
         local key = ns.KeyFor(m.id)
         if used > 0 and key then
             SetOverrideBindingClick(owner, false, key, f.toggle:GetName(), "LeftButton")
