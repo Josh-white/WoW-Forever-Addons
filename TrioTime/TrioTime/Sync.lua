@@ -118,20 +118,13 @@ function ns.Leave(quiet)
     ns.Refresh()
 end
 
-StaticPopupDialogs = StaticPopupDialogs or {}
-StaticPopupDialogs.TRIOTIME_JOIN = {
-    text = "%s", button1 = ACCEPT or "Accept", button2 = DECLINE or "Decline",
-    OnAccept = function(_, data) data.yes() end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-}
-
 local asked = {}
 local function AskToJoin(name, gid, yes)
     if asked[gid] and asked[gid] > time() - 60 then return end
     asked[gid] = time()
     local text = name .. " wants to plan three-man runs with you in TrioTime."
     if #ns.Members() > 1 then text = text .. "\n\nYou'll leave the trio you're in now." end
-    StaticPopup_Show("TRIOTIME_JOIN", text, nil, { yes = yes })
+    ns.Ask(text, yes)
 end
 
 function ns.Invite(kind, to)
@@ -363,6 +356,17 @@ function ns.Changed(what)
     ns.Refresh()
 end
 
+-- Keeps the last few actions the game blocked TrioTime from, in the saved file:
+-- the game itself only shows a pop-up.
+local function NoteBlocked(event, addon, action)
+    if addon ~= "TrioTime" then return end
+    local list = ns.DB().blocked or {}
+    ns.DB().blocked = list
+    list[#list + 1] = date("%m-%d %H:%M:%S") .. " " .. event .. " " .. tostring(action)
+        .. (InCombatLockdown() and " in combat" or "")
+    if #list > 10 then table.remove(list, 1) end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
@@ -370,7 +374,8 @@ f:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
         ns.Load()
         ns.Try(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX)
         for _, e in ipairs({ "CHAT_MSG_ADDON", "BN_CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "FRIENDLIST_UPDATE",
-            "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE" }) do
+            "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE",
+            "ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED" }) do
             pcall(f.RegisterEvent, f, e)
         end
         if C_FriendList then ns.Try(C_FriendList.ShowFriends) end
@@ -378,6 +383,8 @@ f:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
         DiscoverSoon(8)
         C_Timer.After(8, ns.StartReminders)
         if ns.fresh then ns.Say("Type /trio to mark the hours you're free and add your buddies.") end
+    elseif event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then
+        NoteBlocked(event, prefix, text)
     elseif event == "CHAT_MSG_ADDON" or event == "BN_CHAT_MSG_ADDON" then
         if Secret(prefix) or Secret(text) or Secret(sender) or prefix ~= PREFIX then return end
         if event == "BN_CHAT_MSG_ADDON" then
