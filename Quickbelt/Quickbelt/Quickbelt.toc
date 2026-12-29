@@ -2,7 +2,7 @@
 ## Title: Quickbelt
 ## Notes: Pop-up menus for the things this character can do: camp items from your own professions plus the sleeping bag, your professions, hunter, rogue and druid class tools, and travel, food, water, potions and bandages. Works on its own, or fills EllesmereUI Quickdraw's campfire menu while that's on. /qb for settings.
 ## Author: JJ
-## Version: 1.9.1
+## Version: 1.12.0
 ## OptionalDeps: EllesmereUI, EllesmereUIQuickdraw, EllesmereUIMinimap, RPChat
 ## SavedVariables: QuickbeltDB
 ## SavedVariablesPerCharacter: QuickbeltCharDB

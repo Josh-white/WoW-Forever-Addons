@@ -6,8 +6,8 @@ Pop-up menus that only show what the character you're playing can do.
 | --- | --- | --- |
 | Campfire | Alt-2 | The Cozy Sleeping Bag, and every camp item whose recipe this character has learned |
 | Professions | Alt-1 | This character's profession windows and abilities |
-| Class | Alt-3 | Hunters: pet care, tracking, aspects, traps and scouting. Rogues: stealth, escapes, tools, and the poisons in your bags for each weapon. Druids: forms, buffs, care and scouting |
-| Travel and supplies | Alt-4 | Hearthstone, teleports and mounts, and the best food, water, potions and bandages in your bags |
+| Class | Alt-3 | Hunters: pet care (Feed Pet picks a suitable food from your bags), tracking, aspects, traps and scouting. Rogues: stealth, escapes, tools, and the poisons in your bags for each weapon. Druids: forms, buffs, care and scouting. Every class also gets its racial abilities |
+| Travel and supplies | Alt-4 | Hearthstone, teleports, mounts once this character can ride, and the best food, water, potions and bandages in your bags |
 
 Press the key to open a menu at your mouse and left-click an icon to use it. The same key, right-click
 or Escape closes it. Menus work in combat.
@@ -25,6 +25,9 @@ Press **Alt-5** to set up camp one step at a time: your best campfire kit, then 
 sleeping bag. Click the ground to place each one. At someone else's fire, press again to skip the campfire.
 The game lets you place one camp item an hour, so the settings let you choose which one it uses.
 
+After you place one, the campfire menu and the minimap button's tooltip show how long until the next, and a
+chat message says when it's ready.
+
 ## Running low
 
 Quickbelt says in chat when a character is short of something, and reminds you when you come into an inn
@@ -40,7 +43,7 @@ Each menu has its own tab, and the options shared by everything are on the last 
 - Switch a menu on or off, and click its key to choose another (right-click clears it).
 - Click an icon to take it off this character's menu, or to put it back.
 - Leave out camp items you have none of, change the icon size, or open menus mid-screen instead of at the mouse.
-- Turn the minimap button, the low supply warnings and the chat messages on or off.
+- Turn the minimap button, the low supply warnings, the camp item reminder and the chat messages on or off.
 
 Keys and looks are shared by all your characters. What's on the menus is saved per character.
 

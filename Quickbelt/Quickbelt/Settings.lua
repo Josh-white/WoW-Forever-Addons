@@ -217,6 +217,8 @@ local function BuildOptions()
             a.noLow = not on or nil
             if on then ns.CheckLow() end
         end)
+    Option("Say when I can place a camp item again", function() return not a.noCampReady end,
+        function(on) a.noCampReady = not on or nil end)
     Option("Minimap button", function() return not a.noButton end,
         function(on)
             a.noButton = not on or nil
@@ -477,6 +479,8 @@ local function Tooltip(self)
             end
         end
     end
+    local wait = ns.CampWaitText()
+    if wait then GameTooltip:AddLine(wait, 1, 1, 1) end
     if not ns.Account().noLow then
         for _, l in ipairs(ns.LowSupplies()) do GameTooltip:AddLine("Low: " .. l[2], 1, 0.6, 0.3) end
     end

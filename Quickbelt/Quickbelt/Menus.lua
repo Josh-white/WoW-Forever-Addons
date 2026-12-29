@@ -43,6 +43,14 @@ local CLASS = {
     },
 }
 
+-- Racial abilities that are pressed, for every class. Unknown ones are skipped.
+local RACIALS = {
+    1259705, 1259686, 1259416,      -- Skyborne: Read Leyline or Skysight, Walk on Air
+    20589, 1259812,                 -- Gnome: Escape Artist, Eureka!
+    20594, 1259718, 20600, 20580,   -- Stoneform, Will to Survive, Perception, Shadowmeld
+    20572, 33697, 33702, 7744, 20577, 20549, 20554, -- Blood Fury, Will of the Forsaken, Cannibalize, War Stomp, Berserking
+}
+
 -- Rogue poisons are items put on a weapon. Ranks lowest first.
 local POISONS = {
     { 6947, 6949, 6950, 8926, 8927, 8928 },  -- Instant
@@ -139,6 +147,17 @@ function content.professions(all)
     return { { nil, list } }
 end
 
+-- Feed Pet with the food picked, so one click does it. Without any it's the
+-- plain spell, which asks for the food.
+local FEED_PET = 6991
+local function FeedPet(list, all)
+    local food, spell = ns.PetFood(), ns.Try(C_Spell.GetSpellName, FEED_PET)
+    if not (food and spell) then return Entry(list, "spell", FEED_PET, all) end
+    Entry(list, "macro", FEED_PET, all, { key = "spell:" .. FEED_PET, count = food,
+        name = "Feed " .. (UnitName("pet") or "your pet") .. ": " .. (ns.ItemName(food) or "?"),
+        icon = ns.Try(C_Spell.GetSpellTexture, FEED_PET), text = "/cast " .. spell .. "\n/use item:" .. food })
+end
+
 function content.class(all)
     local rows = {}
     local _, class = UnitClass("player")
@@ -148,7 +167,7 @@ function content.class(all)
             local ranks = group[i]
             for r = #ranks, 1, -1 do
                 if Known(ranks[r]) then
-                    Entry(list, "spell", ranks[r], all)
+                    if ranks[r] == FEED_PET then FeedPet(list, all) else Entry(list, "spell", ranks[r], all) end
                     break
                 end
             end
@@ -170,6 +189,11 @@ function content.class(all)
             if #list > 0 then rows[#rows + 1] = { weapon[1], list } end
         end
     end
+    local racials = {}
+    for _, id in ipairs(RACIALS) do
+        if Known(id) then Entry(racials, "spell", id, all) end
+    end
+    if #racials > 0 then rows[#rows + 1] = { "Racial", racials } end
     return rows
 end
 
@@ -180,7 +204,7 @@ function ns.Content(id, all) return content[id](all) end
 
 function ns.HasMenu(id)
     local _, class = UnitClass("player")
-    return id ~= "class" or CLASS[class] ~= nil
+    return id ~= "class" or CLASS[class] ~= nil or #content.class(true) > 0
 end
 
 function ns.MenuTitle(m)
@@ -235,7 +259,7 @@ local function Paint(b)
         local start, duration = C_Item.GetItemCooldown(e.id)
         if start and duration then b.cd:SetCooldown(start, duration) else b.cd:Clear() end
     else
-        b.count:SetText("")
+        b.count:SetText(e.count and C_Item.GetItemCount(e.count) or "")
         b.icon:SetDesaturated(false)
         b.icon:SetAlpha(1)
         local d = e.kind == "spell" and ns.Try(C_Spell.GetSpellCooldownDuration, e.id)
@@ -245,6 +269,12 @@ local function Paint(b)
             b.cd:Clear()
         end
     end
+end
+
+-- The menu's name, and on the campfire menu the wait for the next camp item.
+local function Label(menu)
+    local wait = menu.id == "camp" and ns.CampWaitText()
+    menu.label:SetText(menu.title .. (wait and "\n|cff999999" .. wait .. "|r" or ""))
 end
 
 local CLOSE_ON_CLICK = [[
@@ -287,7 +317,7 @@ local function MakeButton(menu, i)
     end)
     b:SetScript("OnLeave", function(self)
         self.edge:SetColorTexture(0, 0, 0, 0.8)
-        menu.label:SetText(menu.title)
+        Label(menu)
     end)
     b:HookScript("PostClick", function(self, button)
         if button == "LeftButton" and self.entry and self.entry.kind == "item" then ns.Restock(self.entry.id) end
@@ -331,7 +361,7 @@ local function MakeMenus()
         f:Hide()
         f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true)
-        f.title, f.buttons, f.rows = ns.MenuTitle(m), {}, {}
+        f.id, f.title, f.buttons, f.rows = m.id, ns.MenuTitle(m), {}, {}
 
         local toggle = CreateFrame("Button", "QuickbeltToggle" .. i, UIParent, "SecureHandlerClickTemplate")
         toggle:RegisterForClicks("AnyDown")
@@ -360,7 +390,7 @@ local function MakeMenus()
         Font(f.label, 14)
         f.label:SetWordWrap(true)
         f:HookScript("OnShow", function(self)
-            self.label:SetText(self.title)
+            Label(self)
             self.label:SetTextColor(Accent())
             for _, b in ipairs(self.buttons) do if b:IsShown() then Paint(b) end end
         end)
