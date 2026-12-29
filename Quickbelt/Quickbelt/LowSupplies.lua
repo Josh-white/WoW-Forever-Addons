@@ -27,6 +27,24 @@ end
 
 local function PetEats(id) return ns.Try(C_PetInfo and C_PetInfo.CanPetEatItem, id) == true end
 
+-- What to feed the pet: the lowest food it still gets the most out of (at most
+-- 5 levels below it), or else the highest there is. So the good food is kept.
+function ns.PetFood()
+    if not UnitExists("pet") or UnitIsDead("pet") then return nil end
+    local want = (UnitLevel("pet") or 0) - 5
+    local best, bestLevel
+    Bags(function(id)
+        if PetEats(id) then
+            local level = select(4, C_Item.GetItemInfo(id)) or 0
+            local better = not best
+            if best and bestLevel >= want then better = level >= want and level < bestLevel
+            elseif best then better = level > bestLevel end
+            if better then best, bestLevel = id, level end
+        end
+    end)
+    return best
+end
+
 -- { { key, text }, ... } of what's low now.
 function ns.LowSupplies()
     local low = {}

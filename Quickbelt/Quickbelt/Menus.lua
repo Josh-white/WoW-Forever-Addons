@@ -147,6 +147,17 @@ function content.professions(all)
     return { { nil, list } }
 end
 
+-- Feed Pet with the food picked, so one click does it. Without any it's the
+-- plain spell, which asks for the food.
+local FEED_PET = 6991
+local function FeedPet(list, all)
+    local food, spell = ns.PetFood(), ns.Try(C_Spell.GetSpellName, FEED_PET)
+    if not (food and spell) then return Entry(list, "spell", FEED_PET, all) end
+    Entry(list, "macro", FEED_PET, all, { key = "spell:" .. FEED_PET, count = food,
+        name = "Feed " .. (UnitName("pet") or "your pet") .. ": " .. (ns.ItemName(food) or "?"),
+        icon = ns.Try(C_Spell.GetSpellTexture, FEED_PET), text = "/cast " .. spell .. "\n/use item:" .. food })
+end
+
 function content.class(all)
     local rows = {}
     local _, class = UnitClass("player")
@@ -156,7 +167,7 @@ function content.class(all)
             local ranks = group[i]
             for r = #ranks, 1, -1 do
                 if Known(ranks[r]) then
-                    Entry(list, "spell", ranks[r], all)
+                    if ranks[r] == FEED_PET then FeedPet(list, all) else Entry(list, "spell", ranks[r], all) end
                     break
                 end
             end
@@ -248,7 +259,7 @@ local function Paint(b)
         local start, duration = C_Item.GetItemCooldown(e.id)
         if start and duration then b.cd:SetCooldown(start, duration) else b.cd:Clear() end
     else
-        b.count:SetText("")
+        b.count:SetText(e.count and C_Item.GetItemCount(e.count) or "")
         b.icon:SetDesaturated(false)
         b.icon:SetAlpha(1)
         local d = e.kind == "spell" and ns.Try(C_Spell.GetSpellCooldownDuration, e.id)

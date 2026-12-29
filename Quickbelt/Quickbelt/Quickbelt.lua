@@ -437,7 +437,7 @@ end
 -------------------------------------------------------------------------------
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function(_, event)
+f:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_LOGIN" then
         QuickbeltDB = QuickbeltDB or {}
         QuickbeltCharDB = QuickbeltCharDB or {}
@@ -446,7 +446,7 @@ f:SetScript("OnEvent", function(_, event)
         for _, k in ipairs({ "learned", "hidden", "pinned", "announced" }) do char[k] = char[k] or {} end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "SKILL_LINES_CHANGED",
             "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "ACTIONBAR_SLOT_CHANGED",
-            "BAG_UPDATE_DELAYED" }) do
+            "BAG_UPDATE_DELAYED", "UNIT_PET" }) do
             pcall(f.RegisterEvent, f, e)
         end
         -- Runs after Quickdraw's own refresh: a profile switch, or an edit on
@@ -462,6 +462,8 @@ f:SetScript("OnEvent", function(_, event)
         QueueBars()
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
         QueueBars()
+    elseif event == "UNIT_PET" then
+        if unit == "player" and not Profile() then Request(1, true) end
     elseif event == "BAG_UPDATE_DELAYED" then
         if not Profile() then Request(0.5, true) end
     else
