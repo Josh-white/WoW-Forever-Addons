@@ -88,6 +88,42 @@ local function Input(parent, w, enter)
 end
 
 -------------------------------------------------------------------------------
+-- The question when someone invites you. TrioTime draws its own: touching the
+-- game's shared pop-ups (StaticPopupDialogs) makes it blame the add-on for what
+-- the Escape key does, and block it.
+-------------------------------------------------------------------------------
+local ask
+function ns.Ask(text, yes)
+    if not ask then
+        ask = CreateFrame("Frame", "TrioTimeAsk", UIParent)
+        ask:SetFrameStrata("DIALOG")
+        ask:SetSize(340, 130)
+        ask:SetPoint("TOP", 0, -150)
+        ask:EnableMouse(true)
+        ask.edge = ask:CreateTexture(nil, "BACKGROUND")
+        ask.edge:SetAllPoints()
+        local bg = Fill(ask, "BORDER", 0.06, 0.06, 0.07)
+        bg:SetPoint("TOPLEFT", 1, -1)
+        bg:SetPoint("BOTTOMRIGHT", -1, 1)
+        ask.text = Text(ask, 13)
+        ask.text:SetPoint("TOPLEFT", 18, -18)
+        ask.text:SetWidth(304)
+        ask.text:SetWordWrap(true)
+        ask.yes = PushButton(ask, 146, ACCEPT or "Accept", function()
+            ask:Hide()
+            ask.answer()
+        end)
+        ask.yes:SetPoint("BOTTOMLEFT", 18, 14)
+        ask.no = PushButton(ask, 146, DECLINE or "Decline", function() ask:Hide() end)
+        ask.no:SetPoint("BOTTOMRIGHT", -18, 14)
+    end
+    ask.edge:SetColorTexture(Accent())
+    ask.text:SetText(text)
+    ask.answer = yes
+    ask:Show()
+end
+
+-------------------------------------------------------------------------------
 -- The grid
 -------------------------------------------------------------------------------
 local function FirstHour() return math.max(0, math.min(20, ns.DB().start or 17)) end

@@ -280,9 +280,7 @@ local function CheckReminder()
     local text = left > 60 and "Your three-man starts in " .. math.ceil(left / 60) .. " minutes."
         or "It's time for your three-man."
     ns.Say(text)
-    if RaidNotice_AddMessage and RaidWarningFrame then
-        ns.Try(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING)
-    end
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, 0.88, 0.65, 0.49) end
     if PlaySound and SOUNDKIT then ns.Try(PlaySound, SOUNDKIT.RAID_WARNING) end
 end
 
