@@ -1,7 +1,7 @@
 # Build per-add-on zips (fixed timestamps, so the same files give the same sha256) and releases.json
 import hashlib, json, os, re, sys, zipfile
 root = sys.argv[1]
-ADDONS = ["RPChat", "FarmLedger", "Coinwise"]
+ADDONS = ["RPChat", "FarmLedger", "Coinwise", "CampDraw"]
 rel = {"about": "Released add-on versions. Only versions listed here are released; the zip's sha256 must match.", "addons": {}}
 for a in ADDONS:
     src = os.path.join(root, a, a)

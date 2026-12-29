@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: CampDraw
+## Notes: Fills your EllesmereUI Quickdraw campfire menu with only the camp items this character's own professions can make, plus the sleeping bag. /campdraw
+## Author: JJ
+## Version: 1.0.0
+## Dependencies: EllesmereUI, EllesmereUIQuickdraw
+## SavedVariables: CampDrawDB
+## SavedVariablesPerCharacter: CampDrawCharDB
+## IconTexture: Interface\Icons\Spell_Fire_Fire
+
+CampDraw.lua
