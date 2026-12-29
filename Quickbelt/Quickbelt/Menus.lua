@@ -10,7 +10,12 @@ ns.MENUS = {
     { id = "camp",        title = "Campfire",    key = "ALT-2" },
     { id = "professions", title = "Professions", key = "ALT-1" },
     { id = "class",       title = "Class",       key = "ALT-3" },
+    { id = "supplies",    title = "Travel and supplies", key = "ALT-4" },
 }
+
+-- Everything with a key: the menus, and buttons that act at once.
+ns.KEYED = { ns.MENUS[1], ns.MENUS[2], ns.MENUS[3], ns.MENUS[4],
+    { id = "setup", title = "Camp setup", key = "ALT-5", button = "QuickbeltSetup" } }
 
 -- Class spells by row. Several ids in one entry are ranks, lowest first.
 local CLASS = {
@@ -24,14 +29,37 @@ local CLASS = {
             { 13813, 14316, 14317 } },
         { "Scout", { 1543 }, { 6197 }, { 1002 }, { 1513, 14326, 14327 } },
     },
+    ROGUE = {
+        { "Stealth", { 1784, 1785, 1786, 1787 }, { 6770, 2070, 11297 }, { 921 }, { 1725 }, { 1842 } },
+        { "Escape", { 1856, 1857 }, { 2983, 8696, 11305 }, { 5277 }, { 2094 } },
+        { "Tools", { 1804 }, { 2836 }, { 2842 } },
+    },
+    DRUID = {
+        { "Forms", { 5487, 9634 }, { 768 }, { 783 }, { 1066 }, { 24858 } },
+        { "Buffs", { 1126, 5232, 6756, 5234, 8907, 9884, 9885 }, { 21849, 21850 },
+            { 467, 782, 1075, 8914, 9756, 9910 }, { 16864 }, { 22812 }, { 29166 } },
+        { "Care", { 8946 }, { 2893 }, { 2782 }, { 20484, 20739, 20742, 20747, 20748 } },
+        { "Scout", { 5215, 6783, 9913 }, { 5225 }, { 18960 } },
+    },
 }
+
+-- Rogue poisons are items put on a weapon. Ranks lowest first.
+local POISONS = {
+    { 6947, 6949, 6950, 8926, 8927, 8928 },  -- Instant
+    { 2892, 2893, 8984, 8985, 20844 },       -- Deadly
+    { 3775, 3776 },                          -- Crippling
+    { 5237, 6951, 9186 },                    -- Mind-numbing
+    { 10918, 10920, 10921, 10922 },          -- Wound
+}
+ns.POISONS = POISONS
+local WEAPONS = { { "Main hand", 16 }, { "Off hand", 17 } }
 
 local owner = CreateFrame("Frame", "QuickbeltBindings", UIParent)
 local header = CreateFrame("Frame", "QuickbeltHeader", UIParent, "SecureHandlerBaseTemplate")
 local frames = {}
 
 local function Menu(id)
-    for _, m in ipairs(ns.MENUS) do if m.id == id then return m end end
+    for _, m in ipairs(ns.KEYED) do if m.id == id then return m end end
 end
 
 function ns.KeyFor(id)
@@ -47,7 +75,7 @@ function ns.SetKey(id, key)
     a.keys = a.keys or {}
     if key == "NONE" then key = false end
     if key then
-        for _, m in ipairs(ns.MENUS) do
+        for _, m in ipairs(ns.KEYED) do
             if m.id ~= id and ns.KeyFor(m.id) == key then a.keys[m.id] = false end
         end
     end
@@ -66,10 +94,14 @@ local function Known(id)
 end
 
 -- all: keep the entries taken off this character's menu too, marked off.
-local function Entry(list, kind, id, all)
-    local key = kind == "item" and id or ("spell:" .. id)
-    local off = ns.Char().hidden[key]
-    if all or not off then list[#list + 1] = { kind = kind, id = id, key = key, off = off } end
+-- e: more fields for the entry. key names it in the saved settings, cast is what
+-- to cast when that isn't the spell id.
+local function Entry(list, kind, id, all, e)
+    e = e or {}
+    e.kind, e.id = kind, id
+    e.key = e.key or (kind == "item" and id or ("spell:" .. id))
+    e.off = ns.Char().hidden[e.key]
+    if all or not e.off then list[#list + 1] = e end
 end
 
 local content = {}
@@ -79,6 +111,11 @@ function content.camp(all)
     local skipEmpty = ns.Account().hideEmpty and not all
     for _, id in ipairs(ns.CampItems(all)) do
         if not skipEmpty or ns.IsBag(id) or C_Item.GetItemCount(id) > 0 then Entry(list, "item", id, all) end
+    end
+    -- With RPChat: sit down and say one of its campfire lines.
+    if SlashCmdList.RPCHAT then
+        Entry(list, "macro", "rpcamp", all, { key = "macro:rpcamp", name = "Sit and say a camp line",
+            icon = "Interface\\Icons\\Ability_Warrior_BattleShout", text = "/sit\n/rp camp" })
     end
     return { { nil, list } }
 end
@@ -118,8 +155,26 @@ function content.class(all)
         end
         if #list > 0 then rows[#rows + 1] = { group[1], list } end
     end
+    if class == "ROGUE" then
+        for _, weapon in ipairs(WEAPONS) do
+            local list = {}
+            for _, ranks in ipairs(POISONS) do
+                for r = #ranks, 1, -1 do
+                    if C_Item.GetItemCount(ranks[r]) > 0 then
+                        Entry(list, "item", ranks[r], all, { slot = weapon[2],
+                            key = "slot" .. weapon[2] .. ":" .. ranks[1], note = weapon[1] })
+                        break
+                    end
+                end
+            end
+            if #list > 0 then rows[#rows + 1] = { weapon[1], list } end
+        end
+    end
     return rows
 end
+
+-- For the other files that fill a menu
+ns.content, ns.Entry, ns.Known = content, Entry, Known
 
 function ns.Content(id, all) return content[id](all) end
 
@@ -152,11 +207,15 @@ local function Font(fs, size)
 end
 
 local function NameOf(e)
-    if e.kind == "item" then return ns.ItemName(e.id) end
+    if e.name then return e.name end
+    if e.kind == "item" then
+        return (ns.ItemName(e.id) or "?") .. (e.note and " (" .. e.note:lower() .. ")" or "")
+    end
     return ns.Try(C_Spell.GetSpellName, e.id) or "?"
 end
 
 local function Icon(e)
+    if e.icon then return e.icon end
     local icon
     if e.kind == "item" then icon = ns.Try(C_Item.GetItemIconByID, e.id)
     else icon = ns.Try(C_Spell.GetSpellTexture, e.id) end
@@ -179,7 +238,7 @@ local function Paint(b)
         b.count:SetText("")
         b.icon:SetDesaturated(false)
         b.icon:SetAlpha(1)
-        local d = ns.Try(C_Spell.GetSpellCooldownDuration, e.id)
+        local d = e.kind == "spell" and ns.Try(C_Spell.GetSpellCooldownDuration, e.id)
         if d and b.cd.SetCooldownFromDurationObject then
             pcall(b.cd.SetCooldownFromDurationObject, b.cd, d)
         else
@@ -221,11 +280,17 @@ local function MakeButton(menu, i)
 
     b:SetScript("OnEnter", function(self)
         self.edge:SetColorTexture(Accent())
-        if self.entry then menu.label:SetText(NameOf(self.entry)) end
+        local e = self.entry
+        if not e then return end
+        local needs = e.kind == "item" and C_Item.GetItemCount(e.id) == 0 and ns.Needs(e.id)
+        menu.label:SetText(NameOf(e) .. (needs and menu.ring and "\n|cff999999" .. needs .. "|r" or ""))
     end)
     b:SetScript("OnLeave", function(self)
         self.edge:SetColorTexture(0, 0, 0, 0.8)
         menu.label:SetText(menu.title)
+    end)
+    b:HookScript("PostClick", function(self, button)
+        if button == "LeftButton" and self.entry and self.entry.kind == "item" then ns.Restock(self.entry.id) end
     end)
     -- Shift+right-click takes an entry off this character's menu.
     b:HookScript("OnMouseUp", function(self, button)
@@ -245,7 +310,7 @@ end
 local OPEN = [[
     local menu, ui = self:GetFrameRef("menu"), self:GetFrameRef("ui")
     if menu:IsShown() then menu:Hide() return end
-    for i = 1, 3 do
+    for i = 1, 4 do
         local other = self:GetFrameRef("menu" .. i)
         if other then other:Hide() end
     end
@@ -313,7 +378,9 @@ local function Place(f, used, e, x, y)
     b.entry = e
     b:SetAttribute("type", e.kind)
     b:SetAttribute("item", e.kind == "item" and ("item:" .. e.id) or nil)
-    b:SetAttribute("spell", e.kind == "spell" and e.id or nil)
+    b:SetAttribute("spell", e.kind == "spell" and (e.cast or e.id) or nil)
+    b:SetAttribute("macrotext", e.text)
+    b:SetAttribute("target-slot", e.slot) -- the weapon a poison goes on
     b:ClearAllPoints()
     b:SetPoint("CENTER", f, "CENTER", x, y)
     b:Show()
@@ -325,7 +392,8 @@ local function Layout(f, rows)
     local used = 0
     for _, fs in ipairs(f.rows) do fs:Hide() end
     f.label:ClearAllPoints()
-    if #rows <= 1 then
+    f.ring = #rows <= 1
+    if f.ring then
         local list = rows[1] and rows[1][2] or {}
         local n = #list
         local radius = math.max(80, n * PITCH / (2 * math.pi))
@@ -398,5 +466,9 @@ function ns.Refresh(quickdrawOn)
         if f:IsShown() then
             for i = 1, used do Paint(f.buttons[i]) end
         end
+    end
+    for _, m in ipairs(ns.KEYED) do
+        local key = m.button and not (a.off and a.off[m.id]) and ns.KeyFor(m.id)
+        if key then SetOverrideBindingClick(owner, false, key, m.button, "LeftButton") end
     end
 end

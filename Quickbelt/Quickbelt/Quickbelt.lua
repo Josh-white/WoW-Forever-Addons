@@ -106,7 +106,9 @@ local function RecipeLearned(recipe, line)
     return type(info) == "table" and info.learned == true
 end
 
+local canMake -- the last answer, until something but the bags changes
 local function CanMake()
+    if canMake then return canMake end
     local lines, faction, can = Professions(), UnitFactionGroup("player"), {}
     for _, c in ipairs(CAMP) do
         local id, recipe, line = c[1], c[2], c[3]
@@ -119,6 +121,7 @@ local function CanMake()
             end
         end
     end
+    canMake = can
     return can
 end
 
@@ -310,7 +313,8 @@ local function Sync()
     if char then ns.OnSync() end
 end
 
-local function Request(delay)
+local function Request(delay, bagsOnly)
+    if not bagsOnly then canMake = nil end
     if pending then return end
     pending = true
     C_Timer.After(delay or 1, function()
@@ -343,7 +347,7 @@ local function Status()
             or ", but this profile has none. /qb add makes one") .. ". Switch Quickdraw off to use Quickbelt's own menus.")
     else
         Say("your menus:")
-        for _, m in ipairs(ns.MENUS) do print("   " .. m.title .. ": " .. (ns.KeyFor(m.id) or "no key")) end
+        for _, m in ipairs(ns.KEYED) do print("   " .. m.title .. ": " .. (ns.KeyFor(m.id) or "no key")) end
     end
     print("  Camp items on " .. UnitName("player") .. ":")
     for _, id in ipairs(Wanted(CanMake())) do
@@ -353,7 +357,7 @@ local function Status()
     if next(char.hidden) then print("  You've taken some things off on this character. /qb reset brings them back.") end
 end
 
-local HELP = "/qb opens the settings. /qb list shows your menus and camp items. /qb button shows or hides the minimap button. /qb key camp ALT-2 sets a key (camp, professions or class; "
+local HELP = "/qb opens the settings. /qb list shows your menus and camp items. /qb button shows or hides the minimap button. /qb key camp ALT-2 sets a key (camp, professions, class, supplies or setup; "
     .. "'none' clears it). /qb reset undoes your changes on this character. /qb add makes a campfire menu in Quickdraw."
 
 function ns.Reset()
@@ -392,6 +396,8 @@ end
 
 -- For Menus.lua and Settings.lua
 function ns.CampItems(all) return Wanted(CanMake(), all) end
+ns.CanMake = CanMake
+ns.CAMP, ns.SLEEPING_BAG = CAMP, SLEEPING_BAG
 function ns.IsBag(id) return id == SLEEPING_BAG end
 function ns.QuickdrawOn() return Profile() ~= nil end
 function ns.ItemName(id) return ItemName(id) end
@@ -447,8 +453,7 @@ f:SetScript("OnEvent", function(_, event)
     elseif event == "PLAYER_LOGOUT" then
         SaveBars()
     elseif event == "BAG_UPDATE_DELAYED" then
-        -- Only matters while used-up camp items are left off the menu.
-        if account.hideEmpty then Request(0.5) end
+        if not Profile() then Request(0.5, true) end
     else
         Request(1)
     end
