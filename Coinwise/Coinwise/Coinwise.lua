@@ -1383,15 +1383,19 @@ end
 -- tab 5: crafts (what /cw crafts and /cw craft ideas say, as a page)
 ---------------------------------------------------------------------------
 
-local CRAFT_COLS = { { 10, 180 }, { 192, 62, "RIGHT" }, { 258, 88, "RIGHT" }, { 350, 84, "RIGHT" }, { 448, CW_W - 456 } }
-local IDEA_COLS = { { 10, 196 }, { 210, 70, "RIGHT" }, { 286, 92, "RIGHT" }, { 390, CW_W - 400 } }
+-- the Crafts tab has more columns, so the window grows wider while it's open
+local W_CRAFT = 920
+local CR_W = W_CRAFT - 28
+local CRAFT_COLS = { { 10, 250 }, { 268, 56, "RIGHT" }, { 330, 56, "RIGHT" }, { 392, 110, "RIGHT" }, { 508, 110, "RIGHT" },
+  { 624, 50, "RIGHT" }, { 680, 100, "RIGHT" }, { 786, CR_W - 796, "RIGHT" } }
+local IDEA_COLS = { { 10, 250 }, { 268, 90, "RIGHT" }, { 364, 110, "RIGHT" }, { 490, CR_W - 500 } }
 local CRAFT_ROWS, IDEA_ROWS = 7, 4
 
 builders[5] = function(p)
   p.hdr, p.sum = header(p)
   local function section(title, color, cols, heads, n, h)
     local b = box(p)
-    b:SetSize(CW_W, h)
+    b:SetSize(CR_W, h)
     b.title = label(b, title, color)
     b.title:SetPoint("TOPLEFT", 10, -8)
     local hd = columns(b, -26, cols, 11, C_LABEL)
@@ -1403,14 +1407,14 @@ builders[5] = function(p)
     return b
   end
   p.crafts = section("Your crafts, last 90 days", C_WHITE, CRAFT_COLS,
-    { "ITEM", "MADE / SOLD", "COST EACH", "PROFIT", "LEFT  ·  BREAK-EVEN  ·  AT AH NOW" }, CRAFT_ROWS, 48 + CRAFT_ROWS * 22 + 10)
+    { "ITEM", "MADE", "SOLD", "COST EACH", "PROFIT", "LEFT", "BREAK-EVEN", "AT AH NOW" }, CRAFT_ROWS, 48 + CRAFT_ROWS * 22 + 10)
   p.crafts:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -26)
   p.ideas = section("Craft or sell the materials?", C_GREEN, IDEA_COLS,
     { "CRAFT", "MAKE", "MORE EACH", "" }, IDEA_ROWS, 48 + IDEA_ROWS * 22 + 6)
   p.ideas:SetPoint("TOPLEFT", p.crafts, "BOTTOMLEFT", 0, -8)
   p.note = text(p, 11, C_DIM, "LEFT", true)
   p.note:SetPoint("TOPLEFT", p.ideas, "BOTTOMLEFT", 2, -6)
-  p.note:SetWidth(CW_W - 4)
+  p.note:SetWidth(CR_W - 4)
 end
 
 fillers[5] = function(p)
@@ -1425,23 +1429,23 @@ fillers[5] = function(p)
     local s = list[i]
     if s then
       row[1]:SetText(itemText(s.name))
-      row[2]:SetText(s.made .. " / " .. s.sold)
+      row[2]:SetText(tostring(s.made))
+      row[3]:SetText(tostring(s.sold))
       local own = s.paidEach < s.each - 0.5
-      row[3]:SetText(money(s.each, true) .. (own and (DIM .. "*|r") or "") .. (s.est and (DIM .. " est|r") or ""))
-      if s.sold > 0 then row[4]:SetText(signed(s.profit))
-      elseif s.lost > 0 then row[4]:SetText(RED .. "-" .. money(s.lost, true) .. "|r")
-      else row[4]:SetText(DIM .. "not sold yet|r") end
+      row[4]:SetText(money(s.each, true) .. (own and (DIM .. "*|r") or ""))
+      if s.sold > 0 then row[5]:SetText(signed(s.profit))
+      elseif s.lost > 0 then row[5]:SetText(RED .. "-" .. money(s.lost, true) .. "|r")
+      else row[5]:SetText(DIM .. "not sold yet|r") end
       if s.unsold > 0 then
         -- round the break-even up to the silver, so listing at it still beats selling the mats
-        local be = math.ceil((s.breakEven or 0) / 100) * 100
-        local t = s.unsold .. DIM .. "  ·  |r" .. money(be, true)
-        if s.expect then t = t .. DIM .. "  ·  |r" .. signed(s.expect) end
-        row[5]:SetText(t)
+        row[6]:SetText(tostring(s.unsold))
+        row[7]:SetText(money(math.ceil((s.breakEven or 0) / 100) * 100, true))
+        row[8]:SetText(s.expect and signed(s.expect) or (DIM .. "no price|r"))
       else
-        row[5]:SetText(DIM .. "all sold|r")
+        row[6]:SetText(DIM .. "0|r"); row[7]:SetText(""); row[8]:SetText("")
       end
     else
-      for j = 1, 5 do row[j]:SetText("") end
+      for j = 1, 8 do row[j]:SetText("") end
       if i == 1 then row[1]:SetText(DIM .. "Nothing crafted yet. Each craft is noted as you make it.|r") end
     end
   end
@@ -1472,11 +1476,12 @@ fillers[5] = function(p)
         "Open your profession window once so Coinwise learns your recipes.") .. "|r")
     end
   end
-  p.note:SetText("* part of the cost is your own (farmed) materials, at what they'd sell for.  Break-even = list above this to beat selling the materials.  Suggestions use bags + bank and each item's usual price; /cw craft ideas lists them all.")
+  p.note:SetText("* part of the cost is your own (farmed) materials, at what they'd sell for.  Break-even: list above it to beat selling the materials.  At AH now: profit each if one sells at today's lowest price.  Suggestions use your bags + bank and each item's usual price; /cw craft ideas lists them all.")
 end
 
 local function showTab(i)
   current = i
+  main:SetWidth(i == 5 and W_CRAFT or W)
   for j, pg in pairs(pages) do pg:SetShown(j == i) end
   if not pages[i] then
     local pg = CreateFrame("Frame", nil, main)
