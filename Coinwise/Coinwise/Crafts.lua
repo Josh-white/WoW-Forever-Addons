@@ -682,6 +682,24 @@ CoinwiseCrafts = {
     end
   end,
 
+  -- for the Crafts tab: the items (newest craft first) with totals, and the ideas
+  Data = function()
+    local _, order = stats()
+    local tot = { profit = 0, gold = 0, earned = 0, lost = 0 }
+    for _, s in ipairs(order) do
+      tot.profit, tot.gold, tot.earned, tot.lost = tot.profit + s.profit, tot.gold + s.gold, tot.earned + s.earned, tot.lost + s.lost
+      local each = s.nextEach or s.each
+      s.breakEven = breakEven(each)
+      s.paidEach = s.nextPaid or (s.crafts[1] and s.crafts[1].paidEach) or s.each
+      local m = s.unsold > 0 and marketNow(s.id)
+      if m then s.market, s.expect = m, m * (1 - cut()) - each end
+    end
+    return order, tot
+  end,
+  IdeasData = function()
+    local ready, short = ideas()
+    return ready, short
+  end,
   Coins = coins,
   BreakEven = breakEven,
 }

@@ -69,7 +69,8 @@ It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a 
 | `/cw sell` | show the sell list in chat |
 | `/cw sell clear` | empty the sell list |
 | `/cw sell on\|off` | the sell list and its merchant panel |
-| `/cw crafts` | profit on what you crafted: each item's cost, sales, profit, and break-even for the unsold ones |
+| `/cw crafts` | opens the Crafts tab: each crafted item's cost, sales, profit, break-even for the unsold ones, and what's worth crafting from your bags and bank |
+| `/cw crafts chat` | the same, printed in chat |
 | `/cw craft ideas` | what pays more crafted than selling the materials you have |
 | `/cw craft add [Item] 1g20s 2` | note a craft by hand (shift-click the item; cost and count are optional, without a cost it prices the recipe) |
 | `/cw craft remove [Item]` | drop the newest craft of that item |
