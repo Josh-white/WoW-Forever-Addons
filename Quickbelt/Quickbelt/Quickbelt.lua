@@ -347,7 +347,7 @@ local function Status()
             or ", but this profile has none. /qb add makes one") .. ". Switch Quickdraw off to use Quickbelt's own menus.")
     else
         Say("your menus:")
-        for _, m in ipairs(ns.MENUS) do print("   " .. m.title .. ": " .. (ns.KeyFor(m.id) or "no key")) end
+        for _, m in ipairs(ns.KEYED) do print("   " .. m.title .. ": " .. (ns.KeyFor(m.id) or "no key")) end
     end
     print("  Camp items on " .. UnitName("player") .. ":")
     for _, id in ipairs(Wanted(CanMake())) do
@@ -357,7 +357,7 @@ local function Status()
     if next(char.hidden) then print("  You've taken some things off on this character. /qb reset brings them back.") end
 end
 
-local HELP = "/qb opens the settings. /qb list shows your menus and camp items. /qb button shows or hides the minimap button. /qb key camp ALT-2 sets a key (camp, professions, class or supplies; "
+local HELP = "/qb opens the settings. /qb list shows your menus and camp items. /qb button shows or hides the minimap button. /qb key camp ALT-2 sets a key (camp, professions, class, supplies or setup; "
     .. "'none' clears it). /qb reset undoes your changes on this character. /qb add makes a campfire menu in Quickdraw."
 
 function ns.Reset()
@@ -396,6 +396,7 @@ end
 
 -- For Menus.lua and Settings.lua
 function ns.CampItems(all) return Wanted(CanMake(), all) end
+ns.CAMP, ns.SLEEPING_BAG = CAMP, SLEEPING_BAG
 function ns.IsBag(id) return id == SLEEPING_BAG end
 function ns.QuickdrawOn() return Profile() ~= nil end
 function ns.ItemName(id) return ItemName(id) end

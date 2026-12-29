@@ -193,7 +193,7 @@ local function BuildWindow()
     win.note:SetWordWrap(true)
 
     local a, y = ns.Account(), -76
-    for _, m in ipairs(ns.MENUS) do
+    for _, m in ipairs(ns.KEYED) do
         if ns.HasMenu(m.id) then
             local id = m.id
             local c = Check(win, ns.MenuTitle(m), function() return not (a.off and a.off[id]) end,
@@ -214,7 +214,20 @@ local function BuildWindow()
         end
     end
 
-    y = y - 8
+    -- Which camp item the setup key places: the best one, or a chosen one.
+    win.pick = PushButton(win, 200, "", function()
+        local char, list = ns.Char(), ns.CampObjects()
+        local at = 0
+        for i, id in ipairs(list) do if id == char.campPick then at = i end end
+        char.campPick = list[at + 1]
+        ns.RefreshSettings()
+    end)
+    win.pick:SetPoint("TOPLEFT", PAD + 160, y)
+    local label = Text(win, 13)
+    label:SetPoint("TOPLEFT", PAD, y - 4)
+    label:SetText("Camp setup places")
+    y = y - 35
+
     local function Option(label, get, set)
         Check(win, label, get, set):SetPoint("TOPLEFT", PAD, y)
         y = y - 23
@@ -265,6 +278,8 @@ function ns.RefreshSettings()
         k.text:SetText(capture == k and "press a key..." or KeyText(key))
         k.old:SetText(capture == k and "Escape cancels" or Replaces(key))
     end
+    local pick = ns.Char().campPick
+    win.pick.text:SetText(pick and ns.ItemName(pick) or "the best I have")
     win.size:SetText("Icon size " .. (ns.Account().size or 100) .. "%")
     win.who:SetText("On " .. UnitName("player") .. "'s menus")
 
@@ -355,7 +370,7 @@ local function Tooltip(self)
         GameTooltip:AddLine("EllesmereUI's Quickdraw has the keys", 1, 1, 1)
     else
         local off = ns.Account().off or {}
-        for _, m in ipairs(ns.MENUS) do
+        for _, m in ipairs(ns.KEYED) do
             if ns.HasMenu(m.id) and not off[m.id] then
                 GameTooltip:AddDoubleLine(ns.MenuTitle(m), KeyText(ns.KeyFor(m.id)), 1, 1, 1, 1, 1, 1)
             end

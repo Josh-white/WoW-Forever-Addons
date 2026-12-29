@@ -16,6 +16,12 @@ or Escape closes it. Menus work in combat.
 - Shift+right-click an icon to take it off this character's menu.
 - New recipes and spells join the menus when you learn them.
 
+## Camp setup key
+
+Press **Alt-5** to set up camp one step at a time: your best campfire kit, then one camp item, then the
+sleeping bag. Click the ground to place each one. At someone else's fire, press again to skip the campfire.
+The game lets you place one camp item an hour, so the settings let you choose which one it uses.
+
 ## Settings
 
 Type `/qb` or click the campfire button on the minimap.
@@ -37,7 +43,7 @@ with "camp" in its name) for each character. Switch Quickdraw off and Quickbelt'
 | --- | --- |
 | `/qb` | Opens the settings |
 | `/qb list` | Lists your menus, their keys and this character's camp items |
-| `/qb key camp ALT-2` | Sets a menu's key: `camp`, `professions`, `class` or `supplies`; `none` clears it |
+| `/qb key camp ALT-2` | Sets a menu's key: `camp`, `professions`, `class`, `supplies` or `setup`; `none` clears it |
 | `/qb button` | Shows or hides the minimap button |
 | `/qb reset` | Brings back everything you took off on this character |
 | `/qb add` | Makes a campfire menu in Quickdraw if the profile has none |

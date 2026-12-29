@@ -13,6 +13,10 @@ ns.MENUS = {
     { id = "supplies",    title = "Travel and supplies", key = "ALT-4" },
 }
 
+-- Everything with a key: the menus, and buttons that act at once.
+ns.KEYED = { ns.MENUS[1], ns.MENUS[2], ns.MENUS[3], ns.MENUS[4],
+    { id = "setup", title = "Camp setup", key = "ALT-5", button = "QuickbeltSetup" } }
+
 -- Class spells by row. Several ids in one entry are ranks, lowest first.
 local CLASS = {
     HUNTER = {
@@ -54,7 +58,7 @@ local header = CreateFrame("Frame", "QuickbeltHeader", UIParent, "SecureHandlerB
 local frames = {}
 
 local function Menu(id)
-    for _, m in ipairs(ns.MENUS) do if m.id == id then return m end end
+    for _, m in ipairs(ns.KEYED) do if m.id == id then return m end end
 end
 
 function ns.KeyFor(id)
@@ -70,7 +74,7 @@ function ns.SetKey(id, key)
     a.keys = a.keys or {}
     if key == "NONE" then key = false end
     if key then
-        for _, m in ipairs(ns.MENUS) do
+        for _, m in ipairs(ns.KEYED) do
             if m.id ~= id and ns.KeyFor(m.id) == key then a.keys[m.id] = false end
         end
     end
@@ -446,5 +450,9 @@ function ns.Refresh(quickdrawOn)
         if f:IsShown() then
             for i = 1, used do Paint(f.buttons[i]) end
         end
+    end
+    for _, m in ipairs(ns.KEYED) do
+        local key = m.button and not (a.off and a.off[m.id]) and ns.KeyFor(m.id)
+        if key then SetOverrideBindingClick(owner, false, key, m.button, "LeftButton") end
     end
 end
