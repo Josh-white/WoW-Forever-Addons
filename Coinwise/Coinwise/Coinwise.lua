@@ -878,8 +878,10 @@ end
 -- the main window
 ---------------------------------------------------------------------------
 
-local W, H = 680, 486
-local CW_W = W - 28 -- content width
+-- one size for every tab; drag the bottom-right corner to resize (remembered in db.size)
+local MIN_W, MIN_H, MAX_W, MAX_H = 920, 486, 1600, 1000
+local W, H = MIN_W, MIN_H
+local CW_W = W - 28 -- content width (tabs lay themselves out from this when built)
 local main, tabs, pages, current = nil, {}, {}, 1
 local weekOffset = 0
 local TAB_NAMES = { "Report", "Farm vs AH", "Best Time", "Alerts", "Crafts" }
@@ -1383,12 +1385,25 @@ end
 -- tab 5: crafts (what /cw crafts and /cw craft ideas say, as a page)
 ---------------------------------------------------------------------------
 
-local CRAFT_COLS = { { 10, 180 }, { 192, 62, "RIGHT" }, { 258, 88, "RIGHT" }, { 350, 84, "RIGHT" }, { 448, CW_W - 456 } }
-local IDEA_COLS = { { 10, 196 }, { 210, 70, "RIGHT" }, { 286, 92, "RIGHT" }, { 390, CW_W - 400 } }
-local CRAFT_ROWS, IDEA_ROWS = 7, 4
+-- number columns sit at the right edge; the item name gets whatever width is left
+local function craftCols()
+  local widths = { 56, 56, 110, 110, 50, 100, 96 }
+  local cols, x = {}, CW_W - 10
+  for i = #widths, 1, -1 do x = x - widths[i]; cols[i + 1] = { x, widths[i], "RIGHT" }; x = x - 6 end
+  cols[1] = { 10, x - 10 - 8 }
+  return cols
+end
+local function ideaCols()
+  local item = math.max(250, math.floor((CW_W - 20) * 0.32))
+  return { { 10, item }, { item + 18, 90, "RIGHT" }, { item + 114, 110, "RIGHT" }, { item + 240, CW_W - item - 250 } }
+end
 
 builders[5] = function(p)
   p.hdr, p.sum = header(p)
+  -- rows to fit the window's height: about two thirds crafts, the rest ideas
+  local rowsFit = math.max(8, math.floor((H - 48 - 26 - 64 - 8 - 54 - 40) / 22))
+  local IDEA_ROWS = math.max(4, math.floor(rowsFit * 0.35))
+  local CRAFT_ROWS = rowsFit - IDEA_ROWS
   local function section(title, color, cols, heads, n, h)
     local b = box(p)
     b:SetSize(CW_W, h)
@@ -1402,10 +1417,10 @@ builders[5] = function(p)
     for i = 1, n do b.rows[i] = columns(b, -48 - (i - 1) * 22, cols, 13) end
     return b
   end
-  p.crafts = section("Your crafts, last 90 days", C_WHITE, CRAFT_COLS,
-    { "ITEM", "MADE / SOLD", "COST EACH", "PROFIT", "LEFT  ·  BREAK-EVEN  ·  AT AH NOW" }, CRAFT_ROWS, 48 + CRAFT_ROWS * 22 + 10)
+  p.crafts = section("Your crafts, last 90 days", C_WHITE, craftCols(),
+    { "ITEM", "MADE", "SOLD", "COST EACH", "PROFIT", "LEFT", "BREAK-EVEN", "AT AH NOW" }, CRAFT_ROWS, 48 + CRAFT_ROWS * 22 + 10)
   p.crafts:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -26)
-  p.ideas = section("Craft or sell the materials?", C_GREEN, IDEA_COLS,
+  p.ideas = section("Craft or sell the materials?", C_GREEN, ideaCols(),
     { "CRAFT", "MAKE", "MORE EACH", "" }, IDEA_ROWS, 48 + IDEA_ROWS * 22 + 6)
   p.ideas:SetPoint("TOPLEFT", p.crafts, "BOTTOMLEFT", 0, -8)
   p.note = text(p, 11, C_DIM, "LEFT", true)
@@ -1425,26 +1440,27 @@ fillers[5] = function(p)
     local s = list[i]
     if s then
       row[1]:SetText(itemText(s.name))
-      row[2]:SetText(s.made .. " / " .. s.sold)
+      row[2]:SetText(tostring(s.made))
+      row[3]:SetText(tostring(s.sold))
       local own = s.paidEach < s.each - 0.5
-      row[3]:SetText(money(s.each, true) .. (own and (DIM .. "*|r") or "") .. (s.est and (DIM .. " est|r") or ""))
-      if s.sold > 0 then row[4]:SetText(signed(s.profit))
-      elseif s.lost > 0 then row[4]:SetText(RED .. "-" .. money(s.lost, true) .. "|r")
-      else row[4]:SetText(DIM .. "not sold yet|r") end
+      row[4]:SetText(money(s.each, true) .. (own and (DIM .. "*|r") or ""))
+      if s.sold > 0 then row[5]:SetText(signed(s.profit))
+      elseif s.lost > 0 then row[5]:SetText(RED .. "-" .. money(s.lost, true) .. "|r")
+      else row[5]:SetText(DIM .. "not sold yet|r") end
       if s.unsold > 0 then
         -- round the break-even up to the silver, so listing at it still beats selling the mats
-        local be = math.ceil((s.breakEven or 0) / 100) * 100
-        local t = s.unsold .. DIM .. "  ·  |r" .. money(be, true)
-        if s.expect then t = t .. DIM .. "  ·  |r" .. signed(s.expect) end
-        row[5]:SetText(t)
+        row[6]:SetText(tostring(s.unsold))
+        row[7]:SetText(money(math.ceil((s.breakEven or 0) / 100) * 100, true))
+        row[8]:SetText(s.expect and signed(s.expect) or (DIM .. "no price|r"))
       else
-        row[5]:SetText(DIM .. "all sold|r")
+        row[6]:SetText(DIM .. "0|r"); row[7]:SetText(""); row[8]:SetText("")
       end
     else
-      for j = 1, 5 do row[j]:SetText("") end
+      for j = 1, 8 do row[j]:SetText("") end
       if i == 1 then row[1]:SetText(DIM .. "Nothing crafted yet. Each craft is noted as you make it.|r") end
     end
   end
+  local CRAFT_ROWS, IDEA_ROWS = #p.crafts.rows, #p.ideas.rows
   if #list > CRAFT_ROWS then
     p.crafts.title:SetText(string.format("YOUR CRAFTS, LAST 90 DAYS  (newest %d of %d)", CRAFT_ROWS, #list))
   end
@@ -1472,7 +1488,7 @@ fillers[5] = function(p)
         "Open your profession window once so Coinwise learns your recipes.") .. "|r")
     end
   end
-  p.note:SetText("* part of the cost is your own (farmed) materials, at what they'd sell for.  Break-even = list above this to beat selling the materials.  Suggestions use bags + bank and each item's usual price; /cw craft ideas lists them all.")
+  p.note:SetText("* part of the cost is your own (farmed) materials, at what they'd sell for.  Break-even: list above it to beat selling the materials.  At AH now: profit each if one sells at today's lowest price.  Suggestions use your bags + bank and each item's usual price; /cw craft ideas lists them all.")
 end
 
 local function showTab(i)
@@ -1495,9 +1511,48 @@ local function showTab(i)
   db.tab = i
 end
 
+-- after a resize: lay every tab out again at the new size (pages are rebuilt the next time they show)
+local function relayout()
+  if not main then return end
+  local w, h = main:GetSize()
+  W = math.floor(math.max(MIN_W, math.min(MAX_W, w or MIN_W)) + 0.5)
+  H = math.floor(math.max(MIN_H, math.min(MAX_H, h or MIN_H)) + 0.5)
+  CW_W = W - 28
+  db.size = { W, H }
+  for j, pg in pairs(pages) do pg:Hide(); pg:ClearAllPoints(); pg:SetParent(nil); pages[j] = nil end
+  if main:IsShown() then showTab(current or 1) end
+end
+
 local function buildMain()
   main = CreateFrame("Frame", "CoinwiseFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  if type(db.size) == "table" and tonumber(db.size[1]) and tonumber(db.size[2]) then
+    W = math.max(MIN_W, math.min(MAX_W, tonumber(db.size[1])))
+    H = math.max(MIN_H, math.min(MAX_H, tonumber(db.size[2])))
+    CW_W = W - 28
+  end
   main:SetSize(W, H)
+  -- resize from the bottom-right corner, never smaller than the columns need
+  main:SetResizable(true)
+  if main.SetResizeBounds then main:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H)
+  else
+    if main.SetMinResize then main:SetMinResize(MIN_W, MIN_H) end
+    if main.SetMaxResize then main:SetMaxResize(MAX_W, MAX_H) end
+  end
+  local grip = CreateFrame("Button", nil, main)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", -2, 2)
+  grip:SetFrameLevel((main:GetFrameLevel() or 1) + 20)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetScript("OnMouseDown", function(_, btn) if btn == "LeftButton" then main:StartSizing("BOTTOMRIGHT") end end)
+  grip:SetScript("OnMouseUp", function()
+    main:StopMovingOrSizing()
+    local pt, _, rp, x, y = main:GetPoint()
+    if pt then db.pos = { pt, rp, x, y } end
+    relayout()
+  end)
+  main.grip = grip
   main:SetFrameStrata("HIGH")
   main:SetToplevel(true)
   main:SetClampedToScreen(true)
@@ -3079,8 +3134,8 @@ SlashCmdList.COINWISE = function(msg)
     end
     say(cmd .. " " .. (on and "on" or "off") .. ".")
   elseif cmd == "reset" then
-    db.pos, db.mailPos = nil, nil
-    if main then main:ClearAllPoints(); main:SetPoint("CENTER", 0, 40) end
+    db.pos, db.mailPos, db.size = nil, nil, nil
+    if main then main:ClearAllPoints(); main:SetPoint("CENTER", 0, 40); main:SetSize(MIN_W, MIN_H); relayout() end
     if box and box:IsShown() then
       box:ClearAllPoints()
       if MailFrame and MailFrame:IsShown() then box:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 6, 0)
@@ -3089,7 +3144,7 @@ SlashCmdList.COINWISE = function(msg)
     say("windows moved back to where they started.")
     return
   elseif cmd == "help" or cmd == "?" then
-    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw crafts (the Crafts tab; crafts chat prints it) | craft add [Item] 1g20s  ·  /cw reset (window positions)  ·  drag a title bar to move a window")
+    say("/cw  open the window  ·  /cw report|farm|time|alerts  ·  /cw all|here  ·  /cw mail|tips|chat|button|scan|sell on|off  ·  /cw sell (the sell list) | sell clear  ·  /cw scan 2h (when prices count as old, default 4h)  ·  /cw crafts (the Crafts tab; crafts chat prints it) | craft add [Item] 1g20s  ·  /cw reset (window positions and size)  ·  drag a title bar to move a window, its bottom-right corner to resize")
   else
     CW.Toggle()
   end
