@@ -36,7 +36,7 @@ when you can make one. The minimap button's tooltip lists it too.
 
 ## Settings
 
-Type `/qb` or click the campfire button on the minimap.
+Type `/qb` or click the campfire button on the minimap. Escape or the X closes the window.
 
 Each menu has its own tab, and the options shared by everything are on the last one.
 

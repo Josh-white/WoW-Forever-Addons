@@ -20,8 +20,8 @@ local function Text(parent, size, dim)
     return fs
 end
 
-local function Box(parent, w, h)
-    local b = CreateFrame("Button", nil, parent)
+local function Box(parent, w, h, name)
+    local b = CreateFrame("Button", name, parent)
     b:SetSize(w, h)
     b.edge = b:CreateTexture(nil, "BACKGROUND")
     b.edge:SetAllPoints()
@@ -35,8 +35,8 @@ local function Box(parent, w, h)
     return b
 end
 
-local function PushButton(parent, w, label, click)
-    local b = Box(parent, w, 22)
+local function PushButton(parent, w, label, click, name)
+    local b = Box(parent, w, 22, name)
     b.text = Text(b, 12)
     b.text:SetPoint("CENTER")
     b.text:SetText(label)
@@ -107,11 +107,13 @@ end
 local function KeyButton(parent)
     local b = PushButton(parent, 110, "")
     b:RegisterForClicks("AnyUp")
-    b:EnableKeyboard(false)
+    -- Off comes after the script: setting one can switch the keyboard on, and
+    -- the button would then swallow every key while the window is open.
     b:SetScript("OnKeyDown", Captured)
+    b:EnableKeyboard(false)
     if b.EnableGamePadButton then
-        b:EnableGamePadButton(false)
         b:SetScript("OnGamePadButtonDown", Captured)
+        b:EnableGamePadButton(false)
     end
     b:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
@@ -276,8 +278,22 @@ local function BuildWindow()
     win:RegisterForDrag("LeftButton")
     win:SetScript("OnDragStart", win.StartMoving)
     win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    win:SetScript("OnHide", StopCapture)
-    UISpecialFrames[#UISpecialFrames + 1] = "QuickbeltSettings" -- Escape closes it
+    -- Escape presses the X while the window is open. Keys can't be handed out in
+    -- combat, so then it's left to the game's own list of windows to close.
+    UISpecialFrames[#UISpecialFrames + 1] = "QuickbeltSettings"
+    local function Escape(on)
+        if InCombatLockdown() then return end
+        ClearOverrideBindings(win)
+        if on then SetOverrideBindingClick(win, true, "ESCAPE", "QuickbeltSettingsClose", "LeftButton") end
+    end
+    win:SetScript("OnShow", function() Escape(true) end)
+    win:SetScript("OnHide", function()
+        StopCapture()
+        Escape(false)
+    end)
+    win:SetScript("OnEvent", function(_, event) Escape(event == "PLAYER_REGEN_ENABLED" and win:IsShown()) end)
+    win:RegisterEvent("PLAYER_REGEN_DISABLED")
+    win:RegisterEvent("PLAYER_REGEN_ENABLED")
 
     win.edge = win:CreateTexture(nil, "BACKGROUND")
     win.edge:SetAllPoints()
@@ -300,7 +316,7 @@ local function BuildWindow()
     local version = Text(win, 11, true)
     version:SetPoint("BOTTOMLEFT", win.title, "BOTTOMRIGHT", 8, 1)
     version:SetText(ns.Try(C_AddOns and C_AddOns.GetAddOnMetadata, "Quickbelt", "Version") or "")
-    PushButton(win, 22, "X", function() win:Hide() end):SetPoint("TOPRIGHT", -9, -9)
+    PushButton(win, 22, "X", function() win:Hide() end, "QuickbeltSettingsClose"):SetPoint("TOPRIGHT", -9, -9)
 
     for _, m in ipairs(ns.KEYED) do
         if ns.HasMenu(m.id) then Tab(m.id, ns.MenuTitle(m)) end
