@@ -202,12 +202,12 @@ local function BuildWindow()
                     a.off[id] = not on or nil
                 end)
             c:SetPoint("TOPLEFT", PAD, y - 3)
-            c:SetHitRectInsets(0, -110, -3, -3)
+            c:SetHitRectInsets(0, -130, -3, -3)
             local k = KeyButton(win, id)
-            k:SetPoint("TOPLEFT", PAD + 140, y)
+            k:SetPoint("TOPLEFT", PAD + 160, y)
             k.old = Text(k, 11, true)
             k.old:SetPoint("LEFT", k, "RIGHT", 8, 0)
-            k.old:SetWidth(WIDTH - PAD * 2 - 270)
+            k.old:SetWidth(WIDTH - PAD * 2 - 290)
             k.old:SetWordWrap(false)
             win.menus[#win.menus + 1] = k
             y = y - 27

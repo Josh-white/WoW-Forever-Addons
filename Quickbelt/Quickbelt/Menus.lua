@@ -10,6 +10,7 @@ ns.MENUS = {
     { id = "camp",        title = "Campfire",    key = "ALT-2" },
     { id = "professions", title = "Professions", key = "ALT-1" },
     { id = "class",       title = "Class",       key = "ALT-3" },
+    { id = "supplies",    title = "Travel and supplies", key = "ALT-4" },
 }
 
 -- Class spells by row. Several ids in one entry are ranks, lowest first.
@@ -66,10 +67,14 @@ local function Known(id)
 end
 
 -- all: keep the entries taken off this character's menu too, marked off.
-local function Entry(list, kind, id, all)
-    local key = kind == "item" and id or ("spell:" .. id)
-    local off = ns.Char().hidden[key]
-    if all or not off then list[#list + 1] = { kind = kind, id = id, key = key, off = off } end
+-- e: more fields for the entry. key names it in the saved settings, cast is what
+-- to cast when that isn't the spell id.
+local function Entry(list, kind, id, all, e)
+    e = e or {}
+    e.kind, e.id = kind, id
+    e.key = e.key or (kind == "item" and id or ("spell:" .. id))
+    e.off = ns.Char().hidden[e.key]
+    if all or not e.off then list[#list + 1] = e end
 end
 
 local content = {}
@@ -120,6 +125,9 @@ function content.class(all)
     end
     return rows
 end
+
+-- For the other files that fill a menu
+ns.content, ns.Entry, ns.Known = content, Entry, Known
 
 function ns.Content(id, all) return content[id](all) end
 
@@ -245,7 +253,7 @@ end
 local OPEN = [[
     local menu, ui = self:GetFrameRef("menu"), self:GetFrameRef("ui")
     if menu:IsShown() then menu:Hide() return end
-    for i = 1, 3 do
+    for i = 1, 4 do
         local other = self:GetFrameRef("menu" .. i)
         if other then other:Hide() end
     end
@@ -313,7 +321,7 @@ local function Place(f, used, e, x, y)
     b.entry = e
     b:SetAttribute("type", e.kind)
     b:SetAttribute("item", e.kind == "item" and ("item:" .. e.id) or nil)
-    b:SetAttribute("spell", e.kind == "spell" and e.id or nil)
+    b:SetAttribute("spell", e.kind == "spell" and (e.cast or e.id) or nil)
     b:ClearAllPoints()
     b:SetPoint("CENTER", f, "CENTER", x, y)
     b:Show()

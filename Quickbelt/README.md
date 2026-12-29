@@ -7,6 +7,7 @@ Pop-up menus that only show what the character you're playing can do.
 | Campfire | Alt-2 | The Cozy Sleeping Bag, and every camp item whose recipe this character has learned |
 | Professions | Alt-1 | This character's profession windows and abilities |
 | Class | Alt-3 | Hunters only for now: pet care, tracking, aspects, traps and scouting spells |
+| Travel and supplies | Alt-4 | Hearthstone, teleports and mounts, and the best food, water, potions and bandages in your bags |
 
 Press the key to open a menu at your mouse and left-click an icon to use it. The same key, right-click
 or Escape closes it. Menus work in combat.
@@ -36,7 +37,7 @@ with "camp" in its name) for each character. Switch Quickdraw off and Quickbelt'
 | --- | --- |
 | `/qb` | Opens the settings |
 | `/qb list` | Lists your menus, their keys and this character's camp items |
-| `/qb key camp ALT-2` | Sets a menu's key: `camp`, `professions` or `class`; `none` clears it |
+| `/qb key camp ALT-2` | Sets a menu's key: `camp`, `professions`, `class` or `supplies`; `none` clears it |
 | `/qb button` | Shows or hides the minimap button |
 | `/qb reset` | Brings back everything you took off on this character |
 | `/qb add` | Makes a campfire menu in Quickdraw if the profile has none |
