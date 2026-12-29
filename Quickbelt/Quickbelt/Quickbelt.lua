@@ -1,11 +1,15 @@
--- CampDraw: keeps one EllesmereUI Quickdraw menu filled with the campfire items
--- the logged-in character can make, plus the sleeping bag.
+-- Quickbelt: menus of the things the logged-in character can do.
+--
+-- This file knows the camp items a character can make, and fills EllesmereUI
+-- Quickdraw's campfire menu with them while Quickdraw is on. Menus.lua draws
+-- Quickbelt's own menus, which take over when Quickdraw is off.
 --
 -- Quickdraw menus belong to the EllesmereUI profile, which characters share, and
 -- Quickdraw never hides items a character can't make. So this rewrites the
 -- campfire menu's entries for whoever is logged in. Quickdraw still draws the
 -- menu, owns its key and fires it; none of its files are touched.
 
+local _, ns = ...
 local SLEEPING_BAG = 211527
 
 -- item, recipe spell, profession skill line, name, faction (nil = both).
@@ -63,7 +67,7 @@ local lastPalette, lastKeys  -- the menu as this add-on last left it
 local wrote                  -- lastKeys as one string
 local pending, waitCombat
 
-local function Say(msg) print("|cffd9a05bCampDraw|r: " .. msg) end
+local function Say(msg) print("|cffd9a05bQuickbelt|r: " .. msg) end
 
 local function ItemName(id)
     return (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or NAME[id]
@@ -138,7 +142,7 @@ local function FindPalette(p)
     for i = 1, p.paletteCount or 1 do
         local pal = p.palettes[i]
         if type(pal) == "table" and type(pal.slots) == "table" then
-            if pal.campDraw then return pal end
+            if pal.quickbelt then return pal end
             if not named and type(pal.name) == "string" and pal.name:lower():find("camp", 1, true) then
                 named = pal
             end
@@ -251,37 +255,8 @@ local function Names(ids)
     return table.concat(t, ", ")
 end
 
-local function Sync()
-    if not char then return end
-    -- Quickdraw can't take new entries in combat.
-    if InCombatLockdown() then waitCombat = true return end
-    waitCombat = nil
-    local p = Profile()
-    if not p then return end
-    local pal = FindPalette(p)
-    if not pal then
-        if not char.toldNoMenu then
-            char.toldNoMenu = true
-            Say("no campfire menu in this Quickdraw profile yet. Type /campdraw add to make one.")
-        end
-        return
-    end
-
-    local can = CanMake()
-    LearnEdits(pal, can)
-    local oldKeys, oldDefault = Read(pal)
-    local list = Build(pal, can)
-    local max = 20 -- Quickdraw's own limit per menu
-    for i = #list, max + 1, -1 do list[i] = nil end
-
-    pal.campDraw = true
-    local before = Sig(oldKeys, oldDefault)
-    pal.slots = list
-    local keys, default = Read(pal)
-    lastPalette, lastKeys, wrote = pal, keys, Sig(keys, default)
-    if wrote ~= before and _G._EQD_Apply then _G._EQD_Apply() end
-
-    -- Say so when the character learns something new, and once at the start.
+-- Say so when the character learns something new, and once at the start.
+local function Announce(can)
     local new = {}
     for _, c in ipairs(CAMP) do
         if can[c[1]] and not char.announced[c[1]] then
@@ -295,6 +270,40 @@ local function Sync()
     char.started = true
 end
 
+local function Sync()
+    if not char then return end
+    -- Quickdraw can't take new entries in combat.
+    if InCombatLockdown() then waitCombat = true return end
+    waitCombat = nil
+    local p = Profile()
+    ns.Refresh(p ~= nil)
+    if not p then return Announce(CanMake()) end
+    local pal = FindPalette(p)
+    if not pal then
+        if not char.toldNoMenu then
+            char.toldNoMenu = true
+            Say("no campfire menu in this Quickdraw profile yet. Type /qb add to make one.")
+        end
+        return
+    end
+
+    local can = CanMake()
+    LearnEdits(pal, can)
+    local oldKeys, oldDefault = Read(pal)
+    local list = Build(pal, can)
+    local max = 20 -- Quickdraw's own limit per menu
+    for i = #list, max + 1, -1 do list[i] = nil end
+
+    pal.quickbelt = true
+    local before = Sig(oldKeys, oldDefault)
+    pal.slots = list
+    local keys, default = Read(pal)
+    lastPalette, lastKeys, wrote = pal, keys, Sig(keys, default)
+    if wrote ~= before and _G._EQD_Apply then _G._EQD_Apply() end
+
+    Announce(can)
+end
+
 local function Request(delay)
     if pending then return end
     pending = true
@@ -305,7 +314,7 @@ local function Request(delay)
 end
 
 -------------------------------------------------------------------------------
--- /campdraw
+-- /qb
 -------------------------------------------------------------------------------
 local function AddMenu()
     local p = Profile()
@@ -313,7 +322,7 @@ local function AddMenu()
     if FindPalette(p) then return Say("this profile already has a campfire menu.") end
     local n = (p.paletteCount or 1) + 1
     if n > 16 then return Say("Quickdraw is at its limit of 16 menus.") end
-    p.palettes[n] = { name = "Campfire", slots = {}, campDraw = true,
+    p.palettes[n] = { name = "Campfire", slots = {}, quickbelt = true,
         appearance = { toggleMode = (p.confirmKey or "") ~= "" } }
     p.paletteCount = n
     Sync()
@@ -322,37 +331,74 @@ end
 
 local function Status()
     local p = Profile()
-    if not p then return Say("Quickdraw is off in this EllesmereUI profile.") end
-    local pal = FindPalette(p)
-    if not pal then return Say("no campfire menu in this profile. /campdraw add makes one.") end
-    Say("\"" .. tostring(pal.name) .. "\" on " .. UnitName("player") .. ":")
+    if p then
+        local pal = FindPalette(p)
+        Say("Quickdraw is on, so it draws the campfire menu" .. (pal and " (\"" .. tostring(pal.name) .. "\")"
+            or ", but this profile has none. /qb add makes one") .. ". Switch Quickdraw off to use Quickbelt's own menus.")
+    else
+        Say("your menus:")
+        for _, m in ipairs(ns.MENUS) do print("   " .. m.title .. ": " .. (ns.KeyFor(m.id) or "no key")) end
+    end
+    print("  Camp items on " .. UnitName("player") .. ":")
     for _, id in ipairs(Wanted(CanMake())) do
         local n = C_Item.GetItemCount(id)
         print("   " .. ItemName(id) .. (n > 0 and "" or "  |cff999999(none in your bags)|r"))
     end
-    local hidden = {}
-    for id in pairs(char.hidden) do hidden[#hidden + 1] = id end
-    if #hidden > 0 then print("   Removed by you: " .. Names(hidden) .. "  (/campdraw reset brings them back)") end
+    if next(char.hidden) then print("  You've taken some things off on this character. /qb reset brings them back.") end
 end
 
-SLASH_CAMPDRAW1 = "/campdraw"
-SlashCmdList.CAMPDRAW = function(msg)
+local HELP = "/qb shows your menus and camp items. /qb key camp ALT-2 sets a key (camp, professions or class; "
+    .. "'none' clears it). /qb reset undoes your changes on this character. /qb add makes a campfire menu in Quickdraw."
+
+SLASH_QUICKBELT1, SLASH_QUICKBELT2 = "/qb", "/quickbelt"
+SlashCmdList.QUICKBELT = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if not char then return end
-    if msg == "add" then
-        if InCombatLockdown() then return Say("try again after combat.") end
+    local menu, key = msg:match("^key%s+(%S+)%s+(%S+)$")
+    if msg ~= "" and InCombatLockdown() then return Say("try again after combat.") end
+    if menu then
+        if not ns.SetKey(menu, key:upper()) then return Say(HELP) end
+        Sync()
+        Say(menu .. " menu: " .. (ns.KeyFor(menu) or "no key") .. ".")
+    elseif msg == "add" then
         AddMenu()
     elseif msg == "reset" then
         char.hidden, char.pinned, char.order, char.default = {}, {}, nil, false
         lastPalette = nil
         Sync()
-        Say("this character's campfire menu is back to everything it can make.")
+        Say("this character's menus are back to everything it can use.")
     elseif msg == "" then
         Sync()
         Status()
     else
-        Say("/campdraw shows this character's list, /campdraw reset undoes your changes, /campdraw add makes a menu.")
+        Say(HELP)
     end
+end
+
+-- For Menus.lua
+function ns.CampItems() return Wanted(CanMake()) end
+function ns.ItemName(id) return ItemName(id) end
+function ns.Char() return char end
+function ns.Account() return account end
+function ns.Sync() Sync() end
+ns.Say, ns.Try = Say, Try
+
+-- What sits on the hotbars, kept in the saved file: the game doesn't write bar
+-- contents to disk itself, so this is what makes them readable outside it.
+local function SaveBars()
+    if not (char and GetActionInfo) then return end
+    local bars = {}
+    for slot = 1, 180 do
+        local kind, id = GetActionInfo(slot)
+        if kind then
+            local name
+            if kind == "spell" then name = Try(C_Spell and C_Spell.GetSpellName, id)
+            elseif kind == "item" then name = ItemName(id)
+            elseif kind == "macro" then name = Try(GetActionText, slot) end
+            bars[slot] = kind .. ":" .. tostring(id) .. " " .. tostring(name or "")
+        end
+    end
+    char.bars = bars
 end
 
 -------------------------------------------------------------------------------
@@ -362,13 +408,13 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
-        CampDrawDB = CampDrawDB or {}
-        CampDrawCharDB = CampDrawCharDB or {}
-        account, char = CampDrawDB, CampDrawCharDB
+        QuickbeltDB = QuickbeltDB or {}
+        QuickbeltCharDB = QuickbeltCharDB or {}
+        account, char = QuickbeltDB, QuickbeltCharDB
         account.slots = account.slots or {}
         for _, k in ipairs({ "learned", "hidden", "pinned", "announced" }) do char[k] = char[k] or {} end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "SKILL_LINES_CHANGED",
-            "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED" }) do
+            "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT" }) do
             pcall(f.RegisterEvent, f, e)
         end
         -- Runs after Quickdraw's own refresh: a profile switch, or an edit on
@@ -379,6 +425,8 @@ f:SetScript("OnEvent", function(_, event)
         Request(2)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if waitCombat then Request(0.5) end
+    elseif event == "PLAYER_LOGOUT" then
+        SaveBars()
     else
         Request(1)
     end

@@ -16,10 +16,10 @@
       "zip": "Coinwise/Coinwise.zip",
       "sha256": "90aab612015d68a5e328621c516719909c1a7d7c49a4d9f0fdf10dad87d4476a"
     },
-    "CampDraw": {
-      "version": "1.0.0",
-      "zip": "CampDraw/CampDraw.zip",
-      "sha256": "4d171dac51778615b71c8230a33e0c00e2bf726d44c7d4921dfe4741cfc01de3"
+    "Quickbelt": {
+      "version": "1.1.0",
+      "zip": "Quickbelt/Quickbelt.zip",
+      "sha256": "5d6be27f7855bac276a4b6ef2d59d05379e2565fa42ffd56880074ca8890b075"
     }
   }
 }
