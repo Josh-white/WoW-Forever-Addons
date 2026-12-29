@@ -22,7 +22,13 @@ Coinwise reads the sales record that **Goldwright** keeps (it never changes it) 
   auction cut and any deposits lost relisting it): on the mailbox's sale line ("profit +2g 1s"), in
   the item's tooltip (with a **break-even** price: list above it and you can't lose), and in
   `/cw crafts`. The first time you load it, things you crafted and posted in the last 3 days are
-  added as estimates.
+  added as estimates. Materials you farmed (not bought in the last 14 days) cost no gold, so you see
+  two numbers: the **gold** you made, and the profit **against selling those materials** instead.
+- **Craft or sell the mats?** Open your profession window once so Coinwise learns your recipes. From
+  then on it compares, for each recipe you know, crafting with what's in your bags and bank against
+  selling those materials, and lists the crafts that pay more (no more than about 3 days of sales of
+  each), plus ones you're a few materials short of that still pay after buying the rest. It says so
+  when you open the profession window, and `/cw craft ideas` shows the full list.
 - **Sell list**: every item the mailbox panel says to vendor (**Vendor now**) goes on a list for
   that character. Open any merchant and a small panel beside the vendor names each one and what it
   sells for, the items glow in the default bags (with a bag add-on, their tooltip says
@@ -64,6 +70,7 @@ It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a 
 | `/cw sell clear` | empty the sell list |
 | `/cw sell on\|off` | the sell list and its merchant panel |
 | `/cw crafts` | profit on what you crafted: each item's cost, sales, profit, and break-even for the unsold ones |
+| `/cw craft ideas` | what pays more crafted than selling the materials you have |
 | `/cw craft add [Item] 1g20s 2` | note a craft by hand (shift-click the item; cost and count are optional, without a cost it prices the recipe) |
 | `/cw craft remove [Item]` | drop the newest craft of that item |
 | `/cw reset` | move the windows back to where they started |

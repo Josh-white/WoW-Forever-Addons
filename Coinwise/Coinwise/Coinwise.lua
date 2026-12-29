@@ -2787,6 +2787,8 @@ ev:SetScript("OnEvent", function(self, event, ...)
         end
       end)
       pcall(self.RegisterEvent, self, "UNIT_SPELLCAST_SUCCEEDED")
+      pcall(self.RegisterEvent, self, "TRADE_SKILL_SHOW")
+      pcall(self.RegisterEvent, self, "TRADE_SKILL_LIST_UPDATE")
     end
     pcall(retireOldMailRecap)
     pcall(pruneLoot)
@@ -2811,6 +2813,13 @@ ev:SetScript("OnEvent", function(self, event, ...)
     end)
     self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
     self:RegisterEvent("PLAYER_UPDATE_RESTING")
+  elseif event == "TRADE_SKILL_SHOW" then
+    if CoinwiseCrafts then later(1.5, function() pcall(CoinwiseCrafts.WindowNote, say) end) end
+  elseif event == "TRADE_SKILL_LIST_UPDATE" then
+    if CoinwiseCrafts and not self.learnPending then
+      self.learnPending = true
+      later(2, function() self.learnPending = false; pcall(CoinwiseCrafts.Learn) end)
+    end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local unit, _, spellID = ...
     if unit == "player" and CoinwiseCrafts then pcall(CoinwiseCrafts.OnCast, spellID) end
@@ -2909,11 +2918,13 @@ local function craftSlash(rest)
     local name, n, total = C.AddManual(item, cost ~= "" and cost or nil, count)
     if not name then say(n) return end
     say(string.format("noted %d %s, cost %s in all. /cw crafts to see it.", n, itemText(name), C.Coins(total)))
+  elseif sub == "ideas" or sub == "idea" then
+    C.ShowIdeas(say)
   elseif sub == "remove" or sub == "del" then
     local c = C.Remove(more)
     say(c and ("removed the newest " .. itemText(c.item) .. " craft.") or "no craft of that name noted.")
   else
-    say("/cw crafts  ·  /cw craft add [Item] 1g20s 1  (cost and count optional: without a cost it prices the recipe)  ·  /cw craft remove [Item]")
+    say("/cw crafts  ·  /cw craft ideas (what pays more crafted than selling the mats)  ·  /cw craft add [Item] 1g20s 1  (cost and count optional: without a cost it prices the recipe)  ·  /cw craft remove [Item]")
   end
 end
 

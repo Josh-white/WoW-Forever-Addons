@@ -116,13 +116,32 @@ end
 -- what a material cost
 ---------------------------------------------------------------------------
 
--- Copper for `qty` of material `id` used at time `at`: your own recent buys first (newest first),
--- then the vendor price, then the market value. Returns total, how ("paid", "vendor", "market",
--- mixed as "paid+market"), and whether some of it had no price at all.
+local function cut()
+  return (GW and GW.CUT and GW.CUT[houseSide()]) or 0.05
+end
+
+local function marketOf(id)
+  if not (id and GW and GW.MaterialPrice) then return nil end
+  local ok, v = pcall(GW.MaterialPrice, id, houseSide())
+  return ok and v or nil
+end
+
+local function vendorOf(id)
+  if not (id and GW and GW.VendorSellsFor) then return nil end
+  local ok, v = pcall(GW.VendorSellsFor, id)
+  return ok and v or nil
+end
+
+-- `qty` of material `id` used at time `at`, split three ways:
+--   paid  = gold spent: your own auction house buys in the 14 days before (newest first), and
+--           vendor goods (thread, salt ...) at the vendor price
+--   own   = the rest came from your bags (farmed, looted, old stock): what selling it would have
+--           brought, at its market value after the auction cut
+--   miss  = true when some of it has no price at all
 local function materialCost(id, qty, at, list)
   local name = nameOf(id)
   local lower = name and name:lower()
-  local total, left, how = 0, qty, {}
+  local paid, left = 0, qty
   if lower then
     for i = #list, 1, -1 do
       local e = list[i]
@@ -130,25 +149,16 @@ local function materialCost(id, qty, at, list)
       if e.kind == "bought" and e.t and e.t <= at + SLACK and e.t >= at - PAID_DAYS * 86400
         and baseName(e.item):lower() == lower and (e.qty or 0) > 0 then
         local n = math.min(left, e.qty)
-        total, left = total + n * (e.money or 0) / e.qty, left - n
-        how.paid = true
+        paid, left = paid + n * (e.money or 0) / e.qty, left - n
       end
     end
   end
-  if left > 0 then
-    local unit, src
-    if GW and GW.VendorSellsFor then
-      local ok, v = pcall(GW.VendorSellsFor, id)
-      if ok and v then unit, src = v, "vendor" end
-    end
-    if not unit and GW and GW.MaterialPrice then
-      local ok, v = pcall(GW.MaterialPrice, id, houseSide())
-      if ok and v then unit, src = v, "market" end
-    end
-    if unit then total = total + left * unit; how[src] = true
-    else return total, how, true end
-  end
-  return total, how, false
+  if left <= 0 then return paid, 0, false end
+  local v = vendorOf(id)
+  if v then return paid + left * v, 0, false end
+  local m = marketOf(id)
+  if m then return paid, left * m * (1 - cut()), false end
+  return paid, 0, true
 end
 
 -- Recipes from Goldwright's built-in table, by the item they make: { reagents = {{id, qty}}, makes }.
@@ -177,18 +187,17 @@ local function recipeFor(outputID)
   return outputID and byOutput[outputID]
 end
 
--- The craft's cost from a reagent list: total, a short "how" word, and the count of unpriced materials.
+-- The craft's cost from a reagent list: gold paid, what your own materials would have sold for,
+-- and the count of unpriced materials.
 local function priceReagents(reagents, at)
   local list = events()
-  local total, how, missing = 0, {}, 0
+  local paid, own, missing = 0, 0, 0
   for _, rg in ipairs(reagents) do
-    local c, h, miss = materialCost(rg[1], rg[2] or 1, at, list)
-    total = total + c
-    for k in pairs(h) do how[k] = true end
+    local p, o, miss = materialCost(rg[1], rg[2] or 1, at, list)
+    paid, own = paid + p, own + o
     if miss then missing = missing + 1 end
   end
-  local word = how.paid and (how.market and "paid+market" or "paid") or (how.market and "market" or "vendor")
-  return total, word, missing
+  return paid, own, missing
 end
 
 ---------------------------------------------------------------------------
@@ -206,7 +215,9 @@ end
 local function add(c)
   c.char = c.char or (UnitName and UnitName("player")) or nil
   c.hk = c.hk or houseKey()
-  c.each = (c.qty and c.qty > 0) and c.cost / c.qty or c.cost
+  c.cost = (c.paid or 0) + (c.own or 0)
+  local q = (c.qty and c.qty > 0) and c.qty or 1
+  c.each, c.paidEach = c.cost / q, (c.paid or 0) / q
   db[#db + 1] = c
 end
 
@@ -225,10 +236,10 @@ local function onCast(spellID)
   if #reagents == 0 then return end
   local qty = ((s.quantityMin or 1) + (s.quantityMax or s.quantityMin or 1)) / 2
   local t = now()
-  local cost, how, missing = priceReagents(reagents, t)
+  local paid, own, missing = priceReagents(reagents, t)
   local name = nameOf(s.outputItemID)
   if not name then return end
-  add({ t = t, id = s.outputItemID, item = name, qty = qty, cost = cost, how = how, missing = missing > 0 or nil })
+  add({ t = t, id = s.outputItemID, item = name, qty = qty, paid = paid, own = own, missing = missing > 0 or nil })
 end
 
 -- Professions this character has, as Goldwright's skill line ids.
@@ -270,8 +281,8 @@ local function backfill()
         local crafts = math.ceil(made / (r.makes or 1))
         local reagents = {}
         for _, rg in ipairs(r.reagents) do reagents[#reagents + 1] = { rg[1], rg[2] * crafts } end
-        local cost, how, missing = priceReagents(reagents, p.t)
-        add({ t = p.t - 1, id = id, item = p.item, qty = made, cost = cost, how = how, missing = missing > 0 or nil, est = true })
+        local paid, own, missing = priceReagents(reagents, p.t)
+        add({ t = p.t - 1, id = id, item = p.item, qty = made, paid = paid, own = own, missing = missing > 0 or nil, est = true })
         n = n + 1
       end
     end
@@ -295,11 +306,12 @@ local function stats()
       local k = c.item:lower()
       local s = byItem[k]
       if not s then
-        s = { name = c.item, id = c.id, crafts = {}, made = 0, sold = 0, earned = 0, costSold = 0, lost = 0, first = c.t, est = false }
+        s = { name = c.item, id = c.id, crafts = {}, made = 0, sold = 0, earned = 0, costSold = 0, paidSold = 0, lost = 0, first = c.t, est = false }
         byItem[k] = s
         order[#order + 1] = s
       end
-      table.insert(s.crafts, { t = c.t, left = c.qty or 1, each = c.each or c.cost })
+      local each = c.each or c.cost
+      table.insert(s.crafts, { t = c.t, left = c.qty or 1, each = each, paidEach = c.paidEach or c.paid and c.paid / math.max(1, c.qty or 1) or each })
       s.made = s.made + (c.qty or 1)
       s.each = c.each or c.cost
       s.last = c.t
@@ -319,7 +331,8 @@ local function stats()
             local n = math.min(need, c.left)
             c.left, need = c.left - n, need - n
             s.sold, s.earned, s.costSold = s.sold + n, s.earned + n * unit, s.costSold + n * c.each
-            s.lastSale, s.lastSoldEach = e.t, c.each
+            s.paidSold = s.paidSold + n * c.paidEach
+            s.lastSale, s.lastSoldEach, s.lastSoldPaid = e.t, c.each, c.paidEach
           end
         end
       end
@@ -338,29 +351,152 @@ local function stats()
     s.unsold = math.max(0, s.made - s.sold)
     s.costUnsold = 0
     for _, c in ipairs(s.crafts) do s.costUnsold = s.costUnsold + c.left * c.each end
-    s.profit = s.earned - s.costSold - s.lost
+    s.profit = s.earned - s.costSold - s.lost  -- against selling your own materials instead
+    s.gold = s.earned - s.paidSold - s.lost     -- gold in your pocket (own materials cost nothing)
     -- the next unsold one's cost (oldest first), for the break-even price
-    for _, c in ipairs(s.crafts) do if c.left > 0 then s.nextEach = c.each; break end end
+    for _, c in ipairs(s.crafts) do if c.left > 0 then s.nextEach, s.nextPaid = c.each, c.paidEach; break end end
   end
   table.sort(order, function(a, b) return (a.last or 0) > (b.last or 0) end)
   return byItem, order
 end
 
-local function cut()
-  local side = houseSide()
-  return (GW and GW.CUT and GW.CUT[side]) or 0.05
+local function sideData(id)
+  if not (id and GW and GW.ItemData) then return nil end
+  local ok, d = pcall(GW.ItemData, id)
+  return ok and d and (d[houseSide()] or d.N) or nil
 end
 
 local function marketNow(id)
-  if not (id and GW and GW.ItemData) then return nil end
-  local ok, d = pcall(GW.ItemData, id)
-  d = ok and d and (d[houseSide()] or d.N)
+  local d = sideData(id)
   if not d then return nil end
   return (d.min and d.min > 0 and d.min) or d.mv or d.avg7
 end
 
 -- the lowest price that still pays back what it cost, after the cut
 local function breakEven(each) return each and math.ceil(each / (1 - cut())) or nil end
+
+---------------------------------------------------------------------------
+-- craft or sell the materials?
+---------------------------------------------------------------------------
+
+local function charKey() return ((UnitName and UnitName("player")) or "?") .. "@" .. (houseKey() or "?") end
+
+-- Recipes by spell id, from Goldwright's table: { out, makes, reagents }.
+local bySpell
+local function recipeBySpell(spell)
+  if not bySpell then
+    recipeFor(0) -- builds byOutput, and fills bySpell below
+    bySpell = {}
+    for _, recipes in pairs(GW and GW.RECIPES or {}) do
+      for sp, packed in pairs(recipes) do
+        if type(packed) == "string" then
+          local f = {}
+          for x in (packed .. ","):gmatch("([^,]*),") do f[#f + 1] = x end
+          local out = tonumber(f[7])
+          if out then
+            local r = { out = out, makes = tonumber(f[8]) or 1, reagents = {} }
+            for i = 9, #f do
+              local rid, n = f[i]:match("^(%d+):(%d+)$")
+              if rid then r.reagents[#r.reagents + 1] = { tonumber(rid), tonumber(n) } end
+            end
+            bySpell[sp] = r
+          end
+        end
+      end
+    end
+  end
+  return bySpell[spell]
+end
+
+-- The profession window is open: remember which recipes this character knows.
+local function learn()
+  if not (root and C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs) then return end
+  local ok, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+  if not (ok and type(ids) == "table") then return end
+  root.known = root.known or {}
+  local mine = root.known[charKey()] or {}
+  for _, id in ipairs(ids) do
+    local okI, info = pcall(C_TradeSkillUI.GetRecipeInfo, id)
+    if okI and type(info) == "table" and info.learned then mine[id] = true end
+  end
+  root.known[charKey()] = mine
+end
+
+local function have(id)
+  if not GetItemCount then return 0 end
+  local ok, n = pcall(GetItemCount, id, true) -- bags + bank (the bank as last seen)
+  return ok and n or 0
+end
+
+-- For each recipe you know: what crafting pays over selling the materials you have.
+--   ready  = you have every material (vendor goods are bought as needed)
+--   short  = up to half the materials missing: worth it even after buying the rest?
+local function ideas()
+  local mine = root and root.known and root.known[charKey()]
+  local ready, short = {}, {}
+  if not mine then return nil end
+  local k = 1 - cut()
+  for spell in pairs(mine) do
+    local r = recipeBySpell(spell)
+    local d = r and sideData(r.out)
+    local sells = d and ((d.boughtPerDay or 0) > 0 or (d.soldPerDay or 0) > 0)
+    local price = d and (d.avg7 or d.avg30 or d.mv)
+    if sells and price and price > 0 then
+      local outNet = price * r.makes * k
+      local crafts, raw, vend, buy, needUnits, missUnits, unpriced = math.huge, 0, 0, 0, 0, 0, false
+      for _, rg in ipairs(r.reagents) do
+        local id, n = rg[1], rg[2]
+        local v = vendorOf(id)
+        if v then vend = vend + v * n
+        else
+          local h, m = have(id), marketOf(id)
+          if not m then unpriced = true end
+          crafts = math.min(crafts, math.floor(h / n))
+          needUnits = needUnits + n
+          local own = math.min(h, n)
+          raw = raw + own * (m or 0) * k             -- selling what you have instead
+          missUnits = missUnits + (n - own)
+          buy = buy + (n - own) * (m or 0)           -- buying the rest
+        end
+      end
+      if not unpriced then
+        local name = nameOf(r.out) or ("item " .. r.out)
+        if crafts == math.huge then crafts = 0 end
+        local rate = (d.boughtPerDay or 0) > 0 and d.boughtPerDay or d.soldPerDay or 0
+        if crafts >= 1 then
+          local gain = outNet - raw - vend
+          -- no more than about three days of sales: more would only sit on the auction house
+          local n = math.min(crafts, math.max(1, math.floor(rate * 3 / r.makes)))
+          if gain > 0 then ready[#ready + 1] = { name = name, n = n, can = crafts, gain = gain, rate = rate } end
+        elseif needUnits > 0 and missUnits <= needUnits / 2 then
+          local gain = outNet - raw - vend - buy
+          if gain > 0 then short[#short + 1] = { name = name, gain = gain, buy = buy, miss = missUnits, rate = rate } end
+        end
+      end
+    end
+  end
+  table.sort(ready, function(a, b) return a.gain * a.n > b.gain * b.n end)
+  table.sort(short, function(a, b) return a.gain > b.gain end)
+  return ready, short
+end
+
+local function ideaLines(maxReady, maxShort)
+  local ready, short = ideas()
+  if not ready then return nil end
+  local out = {}
+  for i = 1, math.min(maxReady, #ready) do
+    local x = ready[i]
+    out[#out + 1] = string.format("%sCraft|r %s%s|r%s: %s more than selling the materials%s %s(sells ~%s/day)|r", GREEN, WHITE, x.name,
+      x.n > 1 and (" x" .. x.n) or "", signed(x.gain), x.n > 1 and " each" or "", GREY,
+      x.rate >= 10 and tostring(math.floor(x.rate + 0.5)) or string.format("%.1f", x.rate))
+  end
+  for i = 1, math.min(maxShort, #short) do
+    local x = short[i]
+    out[#out + 1] = string.format("%sAlmost|r %s%s|r: %d material%s short (about %s to buy), still %s", GOLD, WHITE, x.name,
+      x.miss, x.miss == 1 and "" or "s", coins(x.buy), signed(x.gain))
+  end
+  return out
+end
 
 ---------------------------------------------------------------------------
 -- for Coinwise.lua
@@ -384,6 +520,10 @@ local function parseCoins(s)
   return any and math.floor(total + 0.5) or nil
 end
 
+local function rgb(v) if v >= 0 then return 0.5, 0.83, 0.42 end return 1, 0.54, 0.36 end
+
+local ideaSaidAt = 0
+
 CoinwiseCrafts = {
   Init = function(r)
     GW = _G.Goldwright
@@ -395,6 +535,20 @@ CoinwiseCrafts = {
   Backfill = function() return backfill() end,
   OnCast = function(spellID) cache = nil; return onCast(spellID) end,
   Changed = function() cache = nil end,
+  Learn = function() return learn() end,
+  Ideas = function(maxReady, maxShort) return ideaLines(maxReady or 6, maxShort or 3) end,
+
+  -- the profession window opened: one short note on what's worth crafting (at most every 10 minutes)
+  WindowNote = function(say)
+    learn()
+    if now() - ideaSaidAt < 600 then return end
+    local lines = ideaLines(3, 1)
+    if lines and #lines > 0 then
+      ideaSaidAt = now()
+      say("worth crafting from what you have (/cw craft ideas for more):")
+      for _, l in ipairs(lines) do say("  " .. l) end
+    end
+  end,
 
   -- tooltip lines: { text, r, g, b }
   TipLines = function(name)
@@ -404,18 +558,24 @@ CoinwiseCrafts = {
     if not s then return nil end
     local lines = {}
     if s.sold > 0 then
-      lines[#lines + 1] = { string.format("Crafted %d, sold %d: profit %s", s.made, s.sold, coins(s.profit)),
-        s.profit >= 0 and 0.5 or 1, s.profit >= 0 and 0.83 or 0.54, s.profit >= 0 and 0.42 or 0.36 }
+      local txt = string.format("Crafted %d, sold %d: profit %s", s.made, s.sold, coins(s.profit))
+      if s.gold ~= s.profit then txt = txt .. string.format(" (%s gold, own mats free)", coins(s.gold)) end
+      local r, g, b = rgb(s.profit)
+      lines[#lines + 1] = { txt, r, g, b }
     end
     local each = s.nextEach or s.each
     if s.unsold > 0 and each then
-      lines[#lines + 1] = { string.format("Cost you %s each%s  ·  break-even %s", coins(each), s.est and " (est.)" or "",
-        coins(breakEven(each))), 1, 1, 1 }
+      local paid = s.nextPaid or each
+      local how = paid < 0.5 and " (all your own mats, at what they'd sell for)"
+        or paid < each - 0.5 and string.format(" (paid %s, own mats %s)", coins(paid), coins(each - paid)) or ""
+      lines[#lines + 1] = { string.format("Cost %s each%s%s", coins(each), how, s.est and " est." or ""), 1, 1, 1 }
+      lines[#lines + 1] = { "Break-even " .. coins(breakEven(each)) .. ": list above it to beat selling the mats", 1, 1, 1 }
       local m = marketNow(s.id)
       if m then
         local p = m * (1 - cut()) - each
+        local r, g, b = rgb(p)
         lines[#lines + 1] = { string.format("%d unsold: about %s%s each at today's %s", s.unsold, p >= 0 and "+" or "-",
-          coins(math.abs(p)), coins(m)), p >= 0 and 0.5 or 1, p >= 0 and 0.83 or 0.54, p >= 0 and 0.42 or 0.36 }
+          coins(math.abs(p)), coins(m)), r, g, b }
       end
     end
     return #lines > 0 and lines or nil
@@ -427,9 +587,12 @@ CoinwiseCrafts = {
     local by = cached()
     local s = by[item:lower()]
     if not s or not s.each then return nil end
-    -- the cost of the craft the latest sale used (FIFO), else the oldest unsold one
+    local q = math.max(1, qty or 1)
     local each = s.lastSoldEach or s.nextEach or s.each
-    return signed(net - each * math.max(1, qty or 1))
+    local paid = s.lastSoldPaid or s.nextPaid or each
+    local txt = signed(net - each * q)
+    if paid < each - 0.5 then txt = txt .. GREY .. " (" .. coins(net - paid * q) .. " gold)|r" end
+    return txt
   end,
 
   -- /cw crafts
@@ -437,30 +600,52 @@ CoinwiseCrafts = {
     local _, order = stats()
     if #order == 0 then
       say("No crafts noted yet. Coinwise notes each one as you craft it (from 1.7.0 on).")
-      return
-    end
-    local tp, tc, te, tl = 0, 0, 0, 0
-    for _, s in ipairs(order) do tp, tc, te, tl = tp + s.profit, tc + s.costSold, te + s.earned, tl + s.lost end
-    say(string.format("Crafts, last 90 days: profit so far %s (sold for %s after the cut, materials %s, deposits lost %s)",
-      signed(tp), coins(te), coins(tc), coins(tl)))
-    for i = 1, math.min(12, #order) do
-      local s = order[i]
-      local parts = { string.format("%s%s|r: made %d at %s each%s", WHITE, s.name, s.made, coins(s.each), s.est and " (est.)" or "") }
-      if s.sold > 0 then parts[#parts + 1] = string.format("sold %d, profit %s", s.sold, signed(s.profit))
-      elseif s.lost > 0 then parts[#parts + 1] = "deposits lost " .. RED .. coins(s.lost) .. "|r" end
-      if s.unsold > 0 then
-        local each = s.nextEach or s.each
-        local m = marketNow(s.id)
-        local txt = string.format("%d unsold, break-even %s", s.unsold, coins(breakEven(each)))
-        if m then txt = txt .. string.format(", about %s each at %s", signed(m * (1 - cut()) - each), coins(m)) end
-        parts[#parts + 1] = txt
+    else
+      local tp, tg, te, tl = 0, 0, 0, 0
+      for _, s in ipairs(order) do tp, tg, te, tl = tp + s.profit, tg + s.gold, te + s.earned, tl + s.lost end
+      say(string.format("Crafts, last 90 days: sold for %s after the cut, %s gold in your pocket, %s more than selling the materials%s",
+        coins(te), signed(tg), signed(tp), tl > 0 and (" (deposits lost " .. coins(tl) .. ")") or ""))
+      for i = 1, math.min(12, #order) do
+        local s = order[i]
+        local paidEach = s.nextPaid or (s.crafts[1] and s.crafts[1].paidEach) or s.each
+        local how = paidEach < 0.5 and " (all your own mats)" or paidEach < s.each - 0.5 and string.format(" (paid %s)", coins(paidEach)) or ""
+        local parts = { string.format("%s%s|r: made %d at %s each%s%s", WHITE, s.name, s.made, coins(s.each), how, s.est and " est." or "") }
+        if s.sold > 0 then parts[#parts + 1] = string.format("sold %d, profit %s", s.sold, signed(s.profit))
+        elseif s.lost > 0 then parts[#parts + 1] = "deposits lost " .. RED .. coins(s.lost) .. "|r" end
+        if s.unsold > 0 then
+          local each = s.nextEach or s.each
+          local m = marketNow(s.id)
+          local txt = string.format("%d unsold, break-even %s", s.unsold, coins(breakEven(each)))
+          if m then txt = txt .. string.format(", about %s each at %s", signed(m * (1 - cut()) - each), coins(m)) end
+          parts[#parts + 1] = txt
+        end
+        say("  " .. table.concat(parts, GREY .. "  ·  |r"))
       end
-      say("  " .. table.concat(parts, GREY .. "  ·  |r"))
+      if #order > 12 then say(GREY .. "  +" .. (#order - 12) .. " more|r") end
     end
-    if #order > 12 then say(GREY .. "  +" .. (#order - 12) .. " more|r") end
+    local lines = ideaLines(3, 2)
+    if lines and #lines > 0 then
+      say("Worth crafting from what you have:")
+      for _, l in ipairs(lines) do say("  " .. l) end
+    elseif not lines then
+      say(GREY .. "Open your profession window once so Coinwise learns your recipes; then it suggests what's worth crafting.|r")
+    end
   end,
 
-  -- /cw craft add <item> [cost] [count]
+  -- /cw craft ideas
+  ShowIdeas = function(say)
+    local lines = ideaLines(8, 5)
+    if not lines then
+      say("open your profession window once so Coinwise learns which recipes you know.")
+    elseif #lines == 0 then
+      say("nothing you can craft from your bags and bank pays more than selling the materials right now.")
+    else
+      say("crafting vs selling the materials (bags + bank; prices: usual sale price after the cut):")
+      for _, l in ipairs(lines) do say("  " .. l) end
+    end
+  end,
+
+  -- /cw craft add <item> [cost] [count]: a cost given is gold you paid
   AddManual = function(item, costText, count)
     item = item and item:match("%[(.-)%]") or item
     if not item or item == "" then return nil, "name the item: /cw craft add [Item Link] 1g20s 1" end
@@ -468,21 +653,19 @@ CoinwiseCrafts = {
     local name = id and nameOf(id) or item
     count = math.max(1, tonumber(count) or 1)
     local cost = parseCoins(costText)
-    local how = "you"
-    if cost then cost = cost * count
+    local paid, own = 0, 0
+    if cost then paid = cost * count
     else
       local r = id and recipeFor(id)
       if not r then return nil, "no recipe known for " .. name .. ": add a cost, e.g. /cw craft add [" .. name .. "] 1g20s" end
       local crafts = math.ceil(count / (r.makes or 1))
       local reagents = {}
       for _, rg in ipairs(r.reagents) do reagents[#reagents + 1] = { rg[1], rg[2] * crafts } end
-      local missing
-      cost, how, missing = priceReagents(reagents, now())
-      if missing > 0 then how = how .. ", some materials unpriced" end
+      paid, own = priceReagents(reagents, now())
     end
-    add({ t = now(), id = id, item = name, qty = count, cost = cost, how = how, est = true })
+    add({ t = now(), id = id, item = name, qty = count, paid = paid, own = own, est = true })
     cache = nil
-    return name, count, cost
+    return name, count, paid + own
   end,
 
   -- /cw craft remove <item>: drops the newest one noted
