@@ -15,6 +15,8 @@ or Escape closes it. Menus work in combat.
 - A gray camp item with a 0 is one you can make but have none of. Point at it to see what it needs, and
   click it to open its recipe.
 - Shift+right-click an icon to take it off this character's menu.
+- With [RPChat](../RPChat/) installed, the campfire menu also has a button that sits you down and says one
+  of its camp lines in your voice.
 - New recipes and spells join the menus when you learn them.
 
 ## Camp setup key

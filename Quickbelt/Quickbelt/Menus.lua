@@ -112,6 +112,11 @@ function content.camp(all)
     for _, id in ipairs(ns.CampItems(all)) do
         if not skipEmpty or ns.IsBag(id) or C_Item.GetItemCount(id) > 0 then Entry(list, "item", id, all) end
     end
+    -- With RPChat: sit down and say one of its campfire lines.
+    if SlashCmdList.RPCHAT then
+        Entry(list, "macro", "rpcamp", all, { key = "macro:rpcamp", name = "Sit and say a camp line",
+            icon = "Interface\\Icons\\Ability_Warrior_BattleShout", text = "/sit\n/rp camp" })
+    end
     return { { nil, list } }
 end
 
@@ -202,6 +207,7 @@ local function Font(fs, size)
 end
 
 local function NameOf(e)
+    if e.name then return e.name end
     if e.kind == "item" then
         return (ns.ItemName(e.id) or "?") .. (e.note and " (" .. e.note:lower() .. ")" or "")
     end
@@ -209,6 +215,7 @@ local function NameOf(e)
 end
 
 local function Icon(e)
+    if e.icon then return e.icon end
     local icon
     if e.kind == "item" then icon = ns.Try(C_Item.GetItemIconByID, e.id)
     else icon = ns.Try(C_Spell.GetSpellTexture, e.id) end
@@ -231,7 +238,7 @@ local function Paint(b)
         b.count:SetText("")
         b.icon:SetDesaturated(false)
         b.icon:SetAlpha(1)
-        local d = ns.Try(C_Spell.GetSpellCooldownDuration, e.id)
+        local d = e.kind == "spell" and ns.Try(C_Spell.GetSpellCooldownDuration, e.id)
         if d and b.cd.SetCooldownFromDurationObject then
             pcall(b.cd.SetCooldownFromDurationObject, b.cd, d)
         else
@@ -372,6 +379,7 @@ local function Place(f, used, e, x, y)
     b:SetAttribute("type", e.kind)
     b:SetAttribute("item", e.kind == "item" and ("item:" .. e.id) or nil)
     b:SetAttribute("spell", e.kind == "spell" and (e.cast or e.id) or nil)
+    b:SetAttribute("macrotext", e.text)
     b:SetAttribute("target-slot", e.slot) -- the weapon a poison goes on
     b:ClearAllPoints()
     b:SetPoint("CENTER", f, "CENTER", x, y)

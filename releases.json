@@ -17,9 +17,9 @@
       "sha256": "90aab612015d68a5e328621c516719909c1a7d7c49a4d9f0fdf10dad87d4476a"
     },
     "Quickbelt": {
-      "version": "1.7.0",
+      "version": "1.8.0",
       "zip": "Quickbelt/Quickbelt.zip",
-      "sha256": "bb6cfa3323139a27d82609ce839a5baa7cd23cb2cf96f6b21c18a78e85a1ad78"
+      "sha256": "87e67ed778f91a36597808d356a2be91c580ebca68365c71e82ffcff1552ed87"
     }
   }
 }
