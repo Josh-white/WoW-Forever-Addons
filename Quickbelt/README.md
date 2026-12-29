@@ -35,7 +35,9 @@ when you can make one. The minimap button's tooltip lists it too.
 
 Type `/qb` or click the campfire button on the minimap.
 
-- Switch each menu on or off, and click its key to choose another (right-click clears it).
+Each menu has its own tab, and the options shared by everything are on the last one.
+
+- Switch a menu on or off, and click its key to choose another (right-click clears it).
 - Click an icon to take it off this character's menu, or to put it back.
 - Leave out camp items you have none of, change the icon size, or open menus mid-screen instead of at the mouse.
 - Turn the minimap button, the low supply warnings and the chat messages on or off.
