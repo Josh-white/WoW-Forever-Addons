@@ -198,10 +198,11 @@ local function LearnEdits(pal, can)
     lastKeys, wrote = keys, Sig(keys, default)
 end
 
-local function Wanted(can)
+-- all: also the ones taken off the menu, for the settings window.
+local function Wanted(can, all)
     local list = {}
     local function Add(id, ok)
-        if (ok or char.pinned[id]) and not char.hidden[id] then list[#list + 1] = id end
+        if (ok or char.pinned[id]) and (all or not char.hidden[id]) then list[#list + 1] = id end
     end
     Add(SLEEPING_BAG, true)
     for _, c in ipairs(CAMP) do Add(c[1], can[c[1]]) end
@@ -264,13 +265,13 @@ local function Announce(can)
             new[#new + 1] = c[1]
         end
     end
-    if #new > 0 then
+    if #new > 0 and not account.quiet then
         Say((char.started and "added to your campfire menu: " or "your campfire menu now has: ") .. Names(new))
     end
     char.started = true
 end
 
-local function Sync()
+local function SyncMenus()
     if not char then return end
     -- Quickdraw can't take new entries in combat.
     if InCombatLockdown() then waitCombat = true return end
@@ -302,6 +303,11 @@ local function Sync()
     if wrote ~= before and _G._EQD_Apply then _G._EQD_Apply() end
 
     Announce(can)
+end
+
+local function Sync()
+    SyncMenus()
+    if char then ns.OnSync() end
 end
 
 local function Request(delay)
@@ -347,15 +353,22 @@ local function Status()
     if next(char.hidden) then print("  You've taken some things off on this character. /qb reset brings them back.") end
 end
 
-local HELP = "/qb shows your menus and camp items. /qb key camp ALT-2 sets a key (camp, professions or class; "
+local HELP = "/qb opens the settings. /qb list shows your menus and camp items. /qb button shows or hides the minimap button. /qb key camp ALT-2 sets a key (camp, professions or class; "
     .. "'none' clears it). /qb reset undoes your changes on this character. /qb add makes a campfire menu in Quickdraw."
+
+function ns.Reset()
+    char.hidden, char.pinned, char.order, char.default = {}, {}, nil, false
+    lastPalette = nil
+    Sync()
+end
 
 SLASH_QUICKBELT1, SLASH_QUICKBELT2 = "/qb", "/quickbelt"
 SlashCmdList.QUICKBELT = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if not char then return end
     local menu, key = msg:match("^key%s+(%S+)%s+(%S+)$")
-    if msg ~= "" and InCombatLockdown() then return Say("try again after combat.") end
+    if msg == "" then return ns.ToggleSettings() end
+    if InCombatLockdown() then return Say("try again after combat.") end
     if menu then
         if not ns.SetKey(menu, key:upper()) then return Say(HELP) end
         Sync()
@@ -363,11 +376,13 @@ SlashCmdList.QUICKBELT = function(msg)
     elseif msg == "add" then
         AddMenu()
     elseif msg == "reset" then
-        char.hidden, char.pinned, char.order, char.default = {}, {}, nil, false
-        lastPalette = nil
-        Sync()
+        ns.Reset()
         Say("this character's menus are back to everything it can use.")
-    elseif msg == "" then
+    elseif msg == "button" then
+        account.noButton = not account.noButton or nil
+        ns.UpdateMinimap()
+        Say("minimap button " .. (account.noButton and "hidden." or "shown."))
+    elseif msg == "list" then
         Sync()
         Status()
     else
@@ -375,8 +390,10 @@ SlashCmdList.QUICKBELT = function(msg)
     end
 end
 
--- For Menus.lua
-function ns.CampItems() return Wanted(CanMake()) end
+-- For Menus.lua and Settings.lua
+function ns.CampItems(all) return Wanted(CanMake(), all) end
+function ns.IsBag(id) return id == SLEEPING_BAG end
+function ns.QuickdrawOn() return Profile() ~= nil end
 function ns.ItemName(id) return ItemName(id) end
 function ns.Char() return char end
 function ns.Account() return account end
@@ -414,7 +431,8 @@ f:SetScript("OnEvent", function(_, event)
         account.slots = account.slots or {}
         for _, k in ipairs({ "learned", "hidden", "pinned", "announced" }) do char[k] = char[k] or {} end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "SKILL_LINES_CHANGED",
-            "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT" }) do
+            "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT",
+            "BAG_UPDATE_DELAYED" }) do
             pcall(f.RegisterEvent, f, e)
         end
         -- Runs after Quickdraw's own refresh: a profile switch, or an edit on
@@ -422,11 +440,15 @@ f:SetScript("OnEvent", function(_, event)
         if _G._EQD_Apply then
             hooksecurefunc("_EQD_Apply", function() Request(0) end)
         end
+        ns.UpdateMinimap()
         Request(2)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if waitCombat then Request(0.5) end
     elseif event == "PLAYER_LOGOUT" then
         SaveBars()
+    elseif event == "BAG_UPDATE_DELAYED" then
+        -- Only matters while used-up camp items are left off the menu.
+        if account.hideEmpty then Request(0.5) end
     else
         Request(1)
     end
