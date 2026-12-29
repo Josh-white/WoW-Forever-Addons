@@ -81,7 +81,7 @@ It follows your **EllesmereUI** theme when EllesmereUI is installed, and adds a 
 | `/recap off` / `/recap on` | stop or start the recap opening at the mailbox |
 | `/cw help` | list the commands in game |
 
-Drag a window by its title bar to move it.
+Drag a window by its title bar to move it. Drag the bottom-right corner of the Coinwise window to resize it; every tab uses the same size, and `/cw reset` puts position and size back.
 
 ## Other add-ons
 
