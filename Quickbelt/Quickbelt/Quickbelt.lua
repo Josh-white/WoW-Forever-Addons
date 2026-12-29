@@ -408,8 +408,11 @@ ns.Say, ns.Try = Say, Try
 
 -- What sits on the hotbars, kept in the saved file: the game doesn't write bar
 -- contents to disk itself, so this is what makes them readable outside it.
+-- Copied while playing: by the time the game logs out the slots read empty.
+local savingBars
 local function SaveBars()
-    if not (char and GetActionInfo) then return end
+    savingBars = nil
+    if not (char and GetActionInfo) or InCombatLockdown() then return end
     local bars = {}
     for slot = 1, 180 do
         local kind, id = GetActionInfo(slot)
@@ -421,7 +424,12 @@ local function SaveBars()
             bars[slot] = kind .. ":" .. tostring(id) .. " " .. tostring(name or "")
         end
     end
-    char.bars = bars
+    if next(bars) then char.bars = bars end
+end
+local function QueueBars()
+    if savingBars then return end
+    savingBars = true
+    C_Timer.After(3, SaveBars)
 end
 
 -------------------------------------------------------------------------------
@@ -437,7 +445,7 @@ f:SetScript("OnEvent", function(_, event)
         account.slots = account.slots or {}
         for _, k in ipairs({ "learned", "hidden", "pinned", "announced" }) do char[k] = char[k] or {} end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "SKILL_LINES_CHANGED",
-            "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT",
+            "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "ACTIONBAR_SLOT_CHANGED",
             "BAG_UPDATE_DELAYED" }) do
             pcall(f.RegisterEvent, f, e)
         end
@@ -448,10 +456,12 @@ f:SetScript("OnEvent", function(_, event)
         end
         ns.UpdateMinimap()
         Request(2)
+        QueueBars()
     elseif event == "PLAYER_REGEN_ENABLED" then
         if waitCombat then Request(0.5) end
-    elseif event == "PLAYER_LOGOUT" then
-        SaveBars()
+        QueueBars()
+    elseif event == "ACTIONBAR_SLOT_CHANGED" then
+        QueueBars()
     elseif event == "BAG_UPDATE_DELAYED" then
         if not Profile() then Request(0.5, true) end
     else
