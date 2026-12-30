@@ -3,12 +3,32 @@
 Finds a time for your three-man runs. Each of you marks the hours you're free on a week grid, and TrioTime
 lists the best times for all three.
 
+## Install
+
+All three of you need TrioTime.
+
+1. **[Download TrioTime.zip](https://github.com/Josh-white/WoW-Forever-Addons/raw/main/TrioTime/TrioTime.zip)**
+   (you don't need a GitHub account).
+2. Close the game.
+3. Open the zip and copy the `TrioTime` folder inside it into your AddOns folder. That's usually
+   `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
+   If there's no `Interface` or `AddOns` folder yet, create it.
+4. Check that you ended up with `AddOns\TrioTime\TrioTime.toc`, not a `TrioTime` folder inside another one.
+5. Start the game, click **AddOns** on the character screen and make sure TrioTime is ticked.
+6. Log in and type `/trio`.
+
+**Can't find the folder?** In the Battle.net app, pick WoW Forever, click the gear next to **Play** and choose
+**Show in Explorer**. Then open `_forever_`, `Interface`, `AddOns`.
+
+**To update**, download the zip again and copy the folder over the old one. Your hours and your trio are kept.
+
 ## Getting started
 
-1. All three of you install TrioTime. Trial accounts can't send add-on messages, so they need the code (below).
-2. Type `/trio`, or click the pocket watch on the minimap.
-3. Click or drag over the hours you're free. **Earlier** and **Later**, or the mouse wheel, show other hours.
-4. Open **Buddies** and click a friend to invite them. They get a pop-up to accept.
+Trial accounts can't send add-on messages, so they need the code (below).
+
+1. Type `/trio`, or click the pocket watch on the minimap.
+2. Click or drag over the hours you're free. **Earlier** and **Later**, or the mouse wheel, show other hours.
+3. Open **Buddies** and click a friend to invite them. They get a pop-up to accept.
 
 When all three of you are free, the hour lights up. **Best times** lists those times, longest first, then the
 ones where only one of you is missing. Pick one and click **Lock in this time**: the others are told, and
