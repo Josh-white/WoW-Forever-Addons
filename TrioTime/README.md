@@ -1,7 +1,7 @@
 # TrioTime
 
 Finds a time for your three-man runs. Each of you marks the hours you're free on a week grid, and TrioTime
-lists the best times for all three. One of you can also suggest a dungeon and a time, and the others say if they're in.
+lists the best times for all three. You can also plan several dungeon runs for the week: one of you suggests a dungeon and a time, and the others say if they're in.
 
 ## Install
 
@@ -31,18 +31,22 @@ Trial accounts can't send add-on messages, so they need the code (below).
 3. Open **Buddies** and click a friend to invite them. They get a pop-up to accept.
 
 When all three of you are free, the hour lights up. **Times** lists those times, longest first, then the
-ones where only one of you is missing. Pick one and click **Lock in this time**: the others are told, and
-everyone gets a reminder 15 minutes before.
+ones where only one of you is missing. Pick one and click **Suggest a run then** to ask the others.
 
-## Suggesting a dungeon
+## Planning runs
 
-Open **Suggest**, pick a dungeon, day, start and length, and click **Suggest it**. It starts on your best shared
-time and on dungeons around your level. The others get a pop-up with **I'm in** and **Can't make it**, right away
-or when they next log in, and everyone sees who has answered.
+Open **Runs** and click **Suggest a run**. Pick a dungeon, day, start and length, then click **Suggest it**. It
+starts on your best shared time that has no run yet, and on dungeons around your level.
 
-Once all of you are in, the time is locked and the reminder names the dungeon. Saying yes also marks those hours
-as free. There's one suggestion at a time: a new one replaces the old one and asks everyone again. Everyone needs
-version 0.2.0 or newer to see suggestions.
+The others get a pop-up with **I'm in** and **Can't make it**, right away or when they next log in. Each run has its
+own answers, and up to seven can be planned at once. **Runs** lists them all: click one to see who has answered,
+change your answer, or call it off for everyone.
+
+Once all of you are in, the run is on: its hours show as **Locked** on the grid, and everyone gets a reminder 15
+minutes before. Saying yes also marks those hours as free.
+
+Everyone should have version 0.3.0 or newer. With 0.2.0 you only see the newest suggestion, and older versions
+don't show runs at all.
 
 ## Good to know
 

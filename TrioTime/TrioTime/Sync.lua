@@ -4,7 +4,9 @@
 --
 -- H~trio~digest   here is what I have      Q~trio~digest   send me what's newer
 -- R~trio~player   one player's hours       L~trio~lock     the locked time
--- P~trio~plan     the suggested dungeon    A~trio~answer   one player's answer to it
+-- P~trio~run      a suggested run          A~trio~answer   one player's answer to one
+-- X~trio~run      a run that's called off
+-- D~trio~sums     here are my runs         E~trio~sums     the same, in reply to D
 -- I~trio~name     join my trio?            F~trio          no room, sorry
 local _, ns = ...
 
@@ -67,20 +69,59 @@ local function SendAll(op, body, except)
 end
 
 -------------------------------------------------------------------------------
--- Digests: "p=version" for the suggestion, "a.id=version" for each answer to it,
--- "id:version" for each player, then the lock's version (0.1 only knows the last two)
+-- Digests: "id:version" for each player, then the lock's version. In front of that,
+-- "m:1" says the runs come separately. Older versions take it for a player they don't
+-- know and ask back, which is how we learn they're there. "p=version" and
+-- "a.id=version" are the newest suggestion and the answers to it, all that 0.2.0 knows.
 -------------------------------------------------------------------------------
+local function NewestPlan()
+    local newest
+    for _, p in ipairs(ns.AllPlans()) do if not p.off then newest = p end end
+    return newest
+end
+
 local function Digest()
-    local list = {}
+    local list, p = {}, NewestPlan()
     for id, m in pairs(ns.DB().members) do list[#list + 1] = m end
     table.sort(list, function(a, b) return a.rev > b.rev end)
-    local out = { "p=" .. string.format("%d", ns.DB().plan and ns.DB().plan.rev or 0) }
-    for _, m in ipairs(ns.Members()) do
-        local a = ns.DB().replies[m.id]
+    local out = { "m:1", "p=" .. string.format("%d", p and p.rev or 0) }
+    for _, m in ipairs(p and ns.Members() or {}) do
+        local a = p.replies[m.id]
         if a then out[#out + 1] = "a." .. m.id .. "=" .. string.format("%d", a.rev) end
     end
     for i = 1, math.min(#list, 6) do out[#out + 1] = list[i].id .. ":" .. string.format("%d", list[i].rev) end
     return table.concat(out, ",") .. "," .. string.format("%d", ns.DB().lock and ns.DB().lock.rev or 0)
+end
+
+local function SendPlan(peer, p)
+    Send(peer, p.off and "X" or "P", ns.PackPlan(p))
+    for _, m in ipairs(ns.Members()) do
+        if p.replies[m.id] and not p.off then Send(peer, "A", ns.PackReply(m.id, p)) end
+    end
+end
+
+-- For 0.2.0, which holds one suggestion: gives it the newest and picks up its own.
+-- Returns true if it has something newer.
+local function AnswerOld(peer, digest)
+    local plan, p, newer = tonumber(digest:match("p=(%d+)")), NewestPlan(), false
+    if not plan then return false end -- 0.1 knows no suggestions at all
+    if plan > (p and p.rev or 0) then return true end
+    if not p then return false end
+    if p.rev > plan then
+        SendPlan(peer, p)
+        return false
+    end
+    local answers = {}
+    for id, rev in digest:gmatch("a%.(%w+)=(%d+)") do
+        answers[id] = tonumber(rev)
+        local m, a = ns.DB().members[id], p.replies[id]
+        if m and not m.gone and (not a or a.rev < answers[id]) then newer = true end
+    end
+    for _, m in ipairs(ns.Members()) do
+        local a = p.replies[m.id]
+        if a and a.rev > (answers[m.id] or 0) then Send(peer, "A", ns.PackReply(m.id, p)) end
+    end
+    return newer
 end
 
 -- Sends what the other side lacks. Returns true if they have something newer.
@@ -89,7 +130,7 @@ local function Answer(peer, digest)
     for id, rev in digest:gmatch("(%w+):(%d+)") do
         theirs[id] = tonumber(rev)
         local mine = db.members[id]
-        if not mine or mine.rev < theirs[id] then newer = true end
+        if id ~= "m" and (not mine or mine.rev < theirs[id]) then newer = true end
     end
     local lock = tonumber(digest:match("(%d+)$")) or 0
     for id, m in pairs(db.members) do
@@ -97,23 +138,52 @@ local function Answer(peer, digest)
     end
     local mine = db.lock and db.lock.rev or 0
     if mine > lock then Send(peer, "L", ns.PackLock(db.lock)) end
-    -- A copy older than 0.2 sends no "p=", and has no use for these.
-    local plan, myPlan = tonumber(digest:match("p=(%d+)")), db.plan and db.plan.rev or 0
-    if plan then
-        if myPlan > plan then Send(peer, "P", ns.PackPlan(db.plan)) end
-        if plan > myPlan then newer = true end
-        local answers = {}
-        for id, rev in digest:gmatch("a%.(%w+)=(%d+)") do
-            answers[id] = tonumber(rev)
-            local m, a = db.members[id], db.replies[id]
-            if m and not m.gone and (not a or a.rev < answers[id]) then newer = true end
-        end
-        for _, m in ipairs(ns.Members()) do
-            local a = db.replies[m.id]
-            if a and a.rev > (answers[m.id] or 0) then Send(peer, "A", ns.PackReply(m.id, a)) end
+    if not theirs.m and AnswerOld(peer, digest) then newer = true end
+    return newer or lock > mine
+end
+
+local function Checksum(s)
+    local n = 0
+    for i = 1, #s do n = (n * 31 + s:byte(i)) % 999983 end
+    return n
+end
+
+-- One 12-digit sum per run: which one it is, then the answers to it.
+local function PlanSum(p)
+    local state = p.off and "off" or ""
+    if not p.off then
+        local ids = {}
+        for _, m in ipairs(ns.Members()) do ids[#ids + 1] = m.id end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            if p.replies[id] then state = state .. ns.PackReply(id, p) .. "," end
         end
     end
-    return newer or lock > mine
+    return string.format("%06d", Checksum(ns.PlanKey(p))), string.format("%06d", Checksum(state))
+end
+
+local function PlanDigest()
+    local out = {}
+    for _, p in ipairs(ns.AllPlans()) do
+        local key, state = PlanSum(p)
+        out[#out + 1] = key .. state
+    end
+    return table.concat(out, ",", 1, math.min(#out, 17))
+end
+
+-- Sends the runs that they lack or have other answers to.
+local function AnswerPlans(peer, digest)
+    local theirs = {}
+    for key, state in digest:gmatch("(%d%d%d%d%d%d)(%d%d%d%d%d%d)") do theirs[key] = state end
+    for _, p in ipairs(ns.AllPlans()) do
+        local key, state = PlanSum(p)
+        if theirs[key] ~= state then SendPlan(peer, p) end
+    end
+end
+
+local function Hello(peer)
+    Send(peer, "H", Digest())
+    Send(peer, "D", PlanDigest())
 end
 
 -------------------------------------------------------------------------------
@@ -181,17 +251,24 @@ local function TakeLock(l, from)
     SendAll("L", ns.PackLock(l), from)
     if l.len == 0 then
         ns.Say(l.by .. " unlocked the planned time.")
-    elseif ns.Lock() then
+    elseif l.slot + l.len > ns.NowSlot() then
         ns.Say(l.by .. " locked in " .. ns.When(l.slot, l.len) .. ".")
     end
 end
 
 local function TakePlan(p, from)
-    if ns.MergePlan(p) then SendAll("P", ns.PackPlan(p), from) end
+    if ns.MergePlan(p) then SendAll(p.off and "X" or "P", ns.PackPlan(p), from) end
 end
 
-local function TakeReply(id, a, from)
-    if ns.MergeReply(id, a) then SendAll("A", ns.PackReply(id, a), from) end
+local function TakeOldCancel(p, from)
+    p = ns.MergeOldCancel(p)
+    if p then SendAll("X", ns.PackPlan(p), from) end
+end
+
+local function TakeReply(rest, from)
+    local id, key, a = ns.UnpackReply(rest)
+    local p = id and ns.MergeReply(id, key, a)
+    if p then SendAll("A", ns.PackReply(id, p), from) end
 end
 
 local function Receive(peer, text, tag)
@@ -202,7 +279,7 @@ local function Receive(peer, text, tag)
         return AskToJoin(ns.CleanName(rest), gid, function()
             Join(gid)
             Remember(peer, tag)
-            Send(peer, "H", Digest())
+            Hello(peer)
         end)
     end
     if gid ~= ns.DB().gid then return end
@@ -227,12 +304,18 @@ local function Receive(peer, text, tag)
     elseif op == "L" then
         local l = ns.UnpackLock(rest)
         if l then TakeLock(l, peer.key) end
-    elseif op == "P" then
+    elseif op == "P" or op == "X" then
         local p = ns.UnpackPlan(rest)
-        if p then TakePlan(p, peer.key) end
+        if p and p.off and op == "P" then TakeOldCancel(p, peer.key) elseif p then TakePlan(p, peer.key) end
     elseif op == "A" then
-        local id, a = ns.UnpackReply(rest)
-        if id then TakeReply(id, a, peer.key) end
+        TakeReply(rest, peer.key)
+    elseif op == "D" then
+        -- Always answered, also when nothing differs: after a /reload the other side
+        -- only sends its changes to players it has heard from.
+        AnswerPlans(peer, rest)
+        Send(peer, "E", PlanDigest())
+    elseif op == "E" then
+        AnswerPlans(peer, rest)
     end
     ns.Refresh()
 end
@@ -260,7 +343,7 @@ end
 local function Greet(peer)
     if greeted[peer.key] then return end
     greeted[peer.key] = true
-    Send(peer, "H", Digest())
+    Hello(peer)
 end
 
 local function ShortName(name) return ns.Try(Ambiguate, name, "none") or name end
@@ -317,20 +400,14 @@ end
 -------------------------------------------------------------------------------
 -- The code for Discord: everyone's hours in one line of text
 -------------------------------------------------------------------------------
-local function Checksum(s)
-    local n = 0
-    for i = 1, #s do n = (n * 31 + s:byte(i)) % 999983 end
-    return n
-end
-
 function ns.Code()
     local db = ns.DB()
     local parts = { db.gid, db.lock and ns.PackLock(db.lock) or "none" }
     for _, m in pairs(db.members) do parts[#parts + 1] = ns.PackMember(m) end
-    if ns.Plan() then
-        parts[#parts + 1] = "P;" .. ns.PackPlan(ns.Plan())
+    for _, p in ipairs(ns.AllPlans()) do
+        parts[#parts + 1] = (p.off and "X;" or "P;") .. ns.PackPlan(p)
         for _, m in ipairs(ns.Members()) do
-            if ns.ReplyOf(m.id) then parts[#parts + 1] = "A;" .. ns.PackReply(m.id, db.replies[m.id]) end
+            if p.replies[m.id] and not p.off then parts[#parts + 1] = "A;" .. ns.PackReply(m.id, p) end
         end
     end
     local body = table.concat(parts, "!")
@@ -363,13 +440,12 @@ function ns.ReadCode(text)
         joining = nil
         if lock and not removed then TakeLock(lock) end
         for i = 3, removed and 0 or #parts do
-            local kind, rest = parts[i]:match("^([PA]);(.+)$")
-            if kind == "P" then
+            local kind, rest = parts[i]:match("^([PXA]);(.+)$")
+            if kind == "A" then
+                TakeReply(rest)
+            elseif kind then
                 local p = ns.UnpackPlan(rest)
-                if p then TakePlan(p) end
-            elseif kind == "A" then
-                local id, a = ns.UnpackReply(rest)
-                if id then TakeReply(id, a) end
+                if p and p.off == (kind == "X" or nil) then TakePlan(p) end
             end
         end
         if not removed then ns.Say("Got everyone's hours from the code.") end
@@ -392,13 +468,15 @@ end
 -- Events
 -------------------------------------------------------------------------------
 local pending
-function ns.Changed(what)
+function ns.Changed(what, p)
     if what == "lock" then
         SendAll("L", ns.PackLock(ns.DB().lock))
     elseif what == "plan" then
-        SendAll("P", ns.PackPlan(ns.DB().plan))
+        SendAll(p.off and "X" or "P", ns.PackPlan(p))
+        local old = p.off and ns.OldCancel(p)
+        if old then SendAll("P", old) end
     elseif what == "reply" then
-        SendAll("A", ns.PackReply(ns.DB().id, ns.DB().replies[ns.DB().id]))
+        SendAll("A", ns.PackReply(ns.DB().id, p))
     elseif what == "me" then
         -- Wait until you've stopped clicking.
         pending = (pending or 0) + 1
