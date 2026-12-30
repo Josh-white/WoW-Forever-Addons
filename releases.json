@@ -17,9 +17,9 @@
       "sha256": "66690dde7f1e57b2371885d03c3ce241ac64cecdfa0a292c5312429bd0c72cb5"
     },
     "Quickbelt": {
-      "version": "1.12.2",
+      "version": "1.12.3",
       "zip": "Quickbelt/Quickbelt.zip",
-      "sha256": "0d65c7ef983bffbcbb168cff36c7e30238d726cfe3c2d64df2081db3c8151cec"
+      "sha256": "692c9c01cb72e87761fa78d3463de3a2e925368cad699c78c6802f64c1c7719c"
     },
     "TrioTime": {
       "version": "0.1.2",
