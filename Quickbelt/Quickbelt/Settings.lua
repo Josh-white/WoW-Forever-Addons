@@ -477,7 +477,7 @@ end
 
 local function Place()
     if EuiMinimap() then return end -- EllesmereUI lays the row out itself
-    local angle, r = math.rad(ns.Account().minimapAngle or 215), Minimap:GetWidth() / 2 + 6
+    local angle, r = math.rad(ns.Account().minimapAngle or 215), Minimap:GetWidth() / 2 + 8
     minimap:ClearAllPoints()
     minimap:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * r, math.sin(angle) * r)
 end
@@ -507,19 +507,33 @@ end
 local function BuildMinimap()
     local b = CreateFrame("Button", "QuickbeltMinimapButton", Minimap)
     minimap = b
-    b:SetSize(28, 28)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel(8)
-    if not EuiMinimap() then
-        local edge = b:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(ns.Accent())
-    end
     b.icon = b:CreateTexture(nil, "ARTWORK") -- EllesmereUI looks for .icon
-    b.icon:SetPoint("TOPLEFT", 1, -1)
-    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
     b.icon:SetTexture(ICON)
     b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    if EuiMinimap() then -- a plain square: EllesmereUI gives it the look of its row
+        b:SetSize(28, 28)
+        b.icon:SetPoint("TOPLEFT", 1, -1)
+        b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    else -- round with the game's gold ring, like the other buttons on the map's edge
+        b:SetSize(31, 31)
+        local back = b:CreateTexture(nil, "BACKGROUND")
+        back:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        back:SetSize(24, 24)
+        back:SetPoint("CENTER")
+        b.icon:SetSize(20, 20)
+        b.icon:SetPoint("CENTER")
+        local mask = b:CreateMaskTexture()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(b.icon)
+        b.icon:AddMaskTexture(mask)
+        local ring = b:CreateTexture(nil, "OVERLAY")
+        ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        ring:SetSize(50, 50)
+        ring:SetPoint("TOPLEFT")
+        b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    end
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function() ns.ToggleSettings() end)
     b:SetScript("OnEnter", Tooltip)
