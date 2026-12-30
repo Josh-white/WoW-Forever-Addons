@@ -56,8 +56,7 @@ function ns.StartNewTrio(gid)
     Touch(me)
     db.gid = gid or RandomId(10)
     db.members = { [db.id] = me }
-    db.lock, db.reminded, db.plan, db.announced = nil, nil, nil, nil
-    db.replies = {}
+    db.lock, db.plans = nil, {}
     db.tags, db.chars = {}, {}
 end
 
@@ -70,7 +69,8 @@ function ns.Load()
     db.members[db.id] = db.members[db.id]
         or { id = db.id, name = ns.CleanName(UnitName("player")), rev = 0, free = {} }
     if not db.gid then ns.StartNewTrio() end
-    db.tags, db.chars, db.replies = db.tags or {}, db.chars or {}, db.replies or {}
+    db.tags, db.chars = db.tags or {}, db.chars or {}
+    ns.LoadPlans()
     -- Two weeks back is enough for "Same as last week".
     local old = ns.NowSlot() - 14 * 24
     for _, m in pairs(db.members) do
@@ -208,21 +208,6 @@ function ns.SetLock(slot, len)
     ns.Changed("lock")
 end
 
--- The time that's settled: one somebody locked in, or a suggestion everyone said
--- yes to, whichever is newer.
-function ns.Lock()
-    local l, p = db.lock, ns.PlanIsOn() and ns.Plan() or nil
-    if not (l and l.len > 0 and l.slot + l.len > ns.NowSlot()) then l = nil end
-    if l and p then return p.rev >= l.rev and p or l end
-    return l or p
-end
-
-function ns.Unlock()
-    local l = db.lock
-    if ns.PlanIsOn() then ns.CancelPlan() end
-    if l and l.len > 0 and l.slot + l.len > ns.NowSlot() then ns.SetLock(0, 0) end
-end
-
 -------------------------------------------------------------------------------
 -- Best times
 -------------------------------------------------------------------------------
@@ -279,34 +264,40 @@ function ns.When(slot, len)
 end
 
 -------------------------------------------------------------------------------
--- Reminders for the locked time
+-- Reminders for the runs that are on
 -------------------------------------------------------------------------------
 local function CheckReminder()
     C_Timer.After(30, CheckReminder)
-    local l = ns.Lock()
-    if not l or db.reminded == l.rev then return end
-    local left = l.slot * 3600 - time()
-    if left > 15 * 60 then return end
-    db.reminded = l.rev
-    local run = l.what and ns.DungeonName(l.what) or "Your three-man"
-    local text = left > 60 and run .. " starts in " .. math.ceil(left / 60) .. " minutes."
-        or "It's time: " .. run .. "."
-    ns.Say(text)
-    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, 0.88, 0.65, 0.49) end
-    if PlaySound and SOUNDKIT then ns.Try(PlaySound, SOUNDKIT.RAID_WARNING) end
+    ns.AskAboutPlans() -- a question that couldn't be shown earlier, in combat for example
+    for _, p in ipairs(ns.Runs()) do
+        local left = p.slot * 3600 - time()
+        if left <= 15 * 60 and not p.reminded and ns.IsOn(p) then
+            p.reminded = true
+            local run = p.lock and "Your three-man" or ns.DungeonName(p.what)
+            local text = left > 60 and run .. " starts in " .. math.ceil(left / 60) .. " minutes."
+                or "It's time: " .. run .. "."
+            ns.Say(text)
+            if UIErrorsFrame then UIErrorsFrame:AddMessage(text, 0.88, 0.65, 0.49) end
+            if PlaySound and SOUNDKIT then ns.Try(PlaySound, SOUNDKIT.RAID_WARNING) end
+        end
+    end
 end
 
 function ns.StartReminders()
-    local l = ns.Lock()
-    if l then ns.Say("Next three-man: " .. (l.what and ns.PlanText(l) or ns.When(l.slot, l.len)) .. ".") end
-    ns.AskAboutPlan()
+    for _, p in ipairs(ns.Runs()) do
+        if ns.IsOn(p) then
+            ns.Say("Next three-man: " .. ns.PlanText(p) .. ".")
+            break
+        end
+    end
     CheckReminder()
 end
 
 -------------------------------------------------------------------------------
--- Suggestions: one player names a dungeon and a time, the others say if they're in.
--- The trio has one suggestion at a time; the newest one wins. Everyone's answer
--- travels on its own, so two answers given at once can't overwrite each other.
+-- Planned runs: one player names a dungeon and a time, the others say if they're in.
+-- There can be several at once. A run is known by its version and who suggested it,
+-- and never changes: it's called off, or it passes. Everyone's answer travels on its
+-- own, so two answers given at once can't overwrite each other.
 -------------------------------------------------------------------------------
 -- code, name, levels. The code is what gets sent, so never change one.
 local DUNGEONS = {
@@ -343,140 +334,259 @@ function ns.DungeonForLevel(level)
 end
 
 -------------------------------------------------------------------------------
--- Text form
+-- Text form (the same as in 0.2.0, which knew one run at a time)
 -------------------------------------------------------------------------------
-function ns.PackPlan(p)
-    return string.format("%d;%d;%s;%s;%s;%d;%d", p.slot, p.len, p.what, p.by, p.name, p.rev, p.off and 1 or 0)
+function ns.PackPlan(p, rev)
+    return string.format("%d;%d;%s;%s;%s;%d;%d", p.slot, p.len, p.what, p.by, p.name, rev or p.rev, p.off and 1 or 0)
 end
 
 function ns.UnpackPlan(s)
     local slot, len, what, by, name, rev, off = s:match("^(%d+);(%d+);(%w+);(%w+);([^;]+);(%d+);([01])$")
     slot, len, rev = tonumber(slot), tonumber(len), tonumber(rev)
-    if not slot or len < 1 or len > 12 or #what > 12 or #by > 12 or rev > time() + 7 * 86400 then return nil end
-    return { slot = slot, len = len, what = what, by = by, name = ns.CleanName(name), rev = rev, off = off == "1" or nil }
+    if not slot or len < 1 or len > 12 or #what > 12 or #by > 12 or rev > time() + 7 * 86400
+        or slot > ns.NowSlot() + 14 * 24 then return nil end
+    return { slot = slot, len = len, what = what, by = by, name = ns.CleanName(name), rev = rev,
+        off = off == "1" or nil, replies = {} }
 end
 
-function ns.PackReply(id, a)
-    return string.format("%s;%d;%s;%d;%d", id, a.plan, a.by, a.yes and 1 or 0, a.rev)
+function ns.PackReply(id, p)
+    local a = p.replies[id]
+    return string.format("%s;%d;%s;%d;%d", id, p.rev, p.by, a.yes and 1 or 0, a.rev)
 end
 
+-- Returns who answered, which run it's about, and the answer.
 function ns.UnpackReply(s)
     local id, plan, by, yes, rev = s:match("^(%w+);(%d+);(%w+);([01]);(%d+)$")
-    plan, rev = tonumber(plan), tonumber(rev)
-    if not id or #id > 12 or #by > 12 or rev > time() + 7 * 86400 then return nil end
-    return id, { plan = plan, by = by, yes = yes == "1", rev = rev }
+    rev = tonumber(rev)
+    if not id or #id > 12 or rev > time() + 7 * 86400 then return nil end
+    return id, by .. plan, { yes = yes == "1", rev = rev }
 end
 
 -------------------------------------------------------------------------------
 -- State
 -------------------------------------------------------------------------------
--- The suggestion that still counts, if any.
-function ns.Plan()
-    local p = ns.DB().plan
-    return p and not p.off and p.slot + p.len > ns.NowSlot() and p or nil
+ns.MAX_RUNS = 7
+local KEEP = 17 -- with the ones called off; what fits in one message
+
+function ns.PlanKey(p) return p.by .. string.format("%d", p.rev) end
+
+-- Every run that isn't over, also the ones called off, oldest suggestion first.
+function ns.AllPlans()
+    local list = {}
+    for key, p in pairs(db.plans) do
+        if p.slot + p.len > ns.NowSlot() then list[#list + 1] = p else db.plans[key] = nil end
+    end
+    table.sort(list, function(a, b)
+        if a.rev ~= b.rev then return a.rev < b.rev end
+        return a.by < b.by
+    end)
+    return list
 end
 
--- An answer names the suggestion's version and who made it: two made in the same
--- second share a version.
-local function IsFor(a, p) return a.plan == p.rev and a.by == p.by end
+-- The runs that still count, soonest first. A time locked in with an older version
+-- is one of them, with lock = true.
+function ns.Runs()
+    local list = {}
+    for _, p in ipairs(ns.AllPlans()) do if not p.off then list[#list + 1] = p end end
+    local l = db.lock
+    if l and l.len > 0 and l.slot + l.len > ns.NowSlot() then
+        l.lock, l.what, l.name = true, "ANY", l.by
+        list[#list + 1] = l
+    end
+    table.sort(list, function(a, b)
+        if a.slot ~= b.slot then return a.slot < b.slot end
+        return a.rev < b.rev
+    end)
+    return list
+end
 
 -- "yes", "no" or nil when they haven't answered.
-function ns.ReplyOf(id)
-    local p, a = ns.Plan(), ns.DB().replies[id]
-    if not (p and a and IsFor(a, p)) then return nil end
-    return a.yes and "yes" or "no"
+function ns.ReplyOf(p, id)
+    local a = p.replies[id]
+    return a and (a.yes and "yes" or "no") or nil
 end
 
-function ns.PlanIsOn()
-    local members = ns.Members()
-    if not ns.Plan() or #members < 2 then return false end
-    for _, m in ipairs(members) do if ns.ReplyOf(m.id) ~= "yes" then return false end end
-    return true
+function ns.Unanswered(p) return not p.lock and not ns.ReplyOf(p, db.id) end
+
+-- Settled: everyone is in. Also returns how many are in.
+function ns.IsOn(p)
+    if p.lock then return true, 0 end
+    local members, n = ns.Members(), 0
+    for _, m in ipairs(members) do if ns.ReplyOf(p, m.id) == "yes" then n = n + 1 end end
+    return #members > 1 and n == #members, n
 end
 
-function ns.PlanText(p) return ns.DungeonName(p.what) .. ", " .. ns.When(p.slot, p.len) end
+-- The run that overlaps these hours, a settled one if there is one.
+function ns.RunAt(slot, len, runs)
+    local found
+    for _, p in ipairs(runs or ns.Runs()) do
+        if p.slot < slot + (len or 1) and slot < p.slot + p.len then
+            if ns.IsOn(p) then return p, true end
+            found = found or p
+        end
+    end
+    return found, false
+end
+
+function ns.RunName(p) return p.lock and "Three-man" or ns.DungeonName(p.what) end
+
+function ns.PlanText(p)
+    return ns.RunName(p) .. ", " .. ns.When(p.slot, p.len)
+end
+
+-- Always newer than any suggestion seen so far: 0.2.0 only takes those.
+local function NextRev()
+    db.planRev = math.max((db.planRev or 0) + 1, time())
+    return db.planRev
+end
 
 -- Says it once, on each player's screen, when the last yes comes in.
 local function CheckOn()
-    local db = ns.DB()
-    if ns.PlanIsOn() and db.announced ~= db.plan.rev then
-        db.announced = db.plan.rev
-        ns.Say("It's on! " .. ns.PlanText(db.plan) .. ".")
+    for _, p in ipairs(ns.Runs()) do
+        if not p.lock then
+            local on = ns.IsOn(p)
+            if on and not p.announced then ns.Say("It's on! " .. ns.PlanText(p) .. ".") end
+            p.announced = on or nil
+        end
     end
+end
+
+-- Moves the one suggestion that 0.2.0 kept into the list.
+function ns.LoadPlans()
+    local p, old = db.plan, db.replies or {}
+    db.plan, db.replies, db.announced = nil, nil, nil
+    if db.plans then return end
+    db.plans = {}
+    if not p or p.off then return end
+    p.replies, db.planRev = {}, p.rev
+    for id, a in pairs(old) do
+        if a.plan == p.rev and a.by == p.by then p.replies[id] = { yes = a.yes, rev = a.rev } end
+    end
+    p.announced = ns.IsOn(p) or nil
+    p.reminded = db.reminded == p.rev or nil
+    db.plans[ns.PlanKey(p)] = p
 end
 
 -------------------------------------------------------------------------------
 -- What you do
 -------------------------------------------------------------------------------
-function ns.Reply(yes)
-    local db, p = ns.DB(), ns.Plan()
-    if not p then return end
-    local old = db.replies[db.id]
-    db.replies[db.id] = { plan = p.rev, by = p.by, yes = yes, rev = math.max((old and old.rev or 0) + 1, time()) }
-    ns.HideAsk("plan")
-    ns.Changed("reply")
+local function AskKind(p) return "plan" .. ns.PlanKey(p) end
+
+function ns.Reply(p, yes)
+    if p.off or p.lock then return end
+    local old = p.replies[db.id]
+    p.replies[db.id] = { yes = yes, rev = math.max((old and old.rev or 0) + 1, time()) }
+    ns.HideAsk(AskKind(p))
+    ns.Changed("reply", p)
     -- Saying yes means you're free then.
     if yes then for slot = p.slot, p.slot + p.len - 1 do ns.SetFree(slot, true) end end
     CheckOn()
+    ns.AskAboutPlans()
 end
 
+-- Returns the new run, or nil when it can't be suggested.
 function ns.Suggest(what, slot, len)
-    local db = ns.DB()
     if #ns.Members() < 2 then return ns.Say("Add a buddy first, so there's someone to ask.") end
     if slot < ns.NowSlot() then return ns.Say("That time has already started. Pick a later one.") end
-    db.plan = { slot = slot, len = len, what = what, by = db.id, name = ns.Me().name,
-        rev = math.max((db.plan and db.plan.rev or 0) + 1, time()) }
-    ns.Changed("plan")
-    ns.Reply(true)
-    ns.Say("You suggested " .. ns.PlanText(db.plan) .. ". The others are asked when they're online.")
+    for _, p in ipairs(ns.Runs()) do
+        if p.what == what and p.slot == slot then return ns.Say(ns.PlanText(p) .. " is already suggested.") end
+    end
+    if #ns.Runs() >= ns.MAX_RUNS then
+        return ns.Say("You already have " .. ns.MAX_RUNS .. " runs planned. Call one off first.")
+    end
+    local p = { slot = slot, len = len, what = what, by = db.id, name = ns.Me().name, rev = NextRev(), replies = {} }
+    db.plans[ns.PlanKey(p)] = p
+    ns.Changed("plan", p)
+    ns.Reply(p, true)
+    ns.Say("You suggested " .. ns.PlanText(p) .. ". The others are asked when they're online.")
+    return p
 end
 
-function ns.CancelPlan()
-    local p = ns.Plan()
-    if not p then return end
+function ns.CancelRun(p)
+    if p.lock then return ns.SetLock(0, 0) end
+    if p.off then return end
+    local runs = ns.AllPlans()
+    p.newest = runs[#runs] == p
     p.off, p.name = true, ns.Me().name
-    p.rev = math.max(p.rev + 1, time())
-    ns.HideAsk("plan")
-    ns.Changed("plan")
+    ns.HideAsk(AskKind(p))
+    ns.Changed("plan", p)
+end
+
+-- What 0.2.0 needs to hear when a run is called off: a newer version of it. That
+-- replaces whatever it shows, so only when it's likely showing this one.
+function ns.OldCancel(p)
+    if not p.newest then return nil end
+    p.newest = nil
+    return ns.PackPlan(p, NextRev())
 end
 
 -------------------------------------------------------------------------------
 -- What the others did
 -------------------------------------------------------------------------------
-function ns.AskAboutPlan()
-    local p = ns.Plan()
-    if not p or ns.ReplyOf(ns.DB().id) or InCombatLockdown() then return end
-    ns.Ask("plan", p.name .. " suggests a three-man:\n\n" .. ns.PlanText(p),
-        "I'm in", function() if ns.Plan() == p then ns.Reply(true) end end,
-        "Can't make it", function() if ns.Plan() == p then ns.Reply(false) end end)
-end
+local shown = {} -- asked about since you logged in
 
-function ns.MergePlan(p)
-    local db = ns.DB()
-    local old = db.plan
-    if old and (old.rev > p.rev or (old.rev == p.rev and old.by >= p.by)) then return false end
-    local wasActive = ns.Plan()
-    db.plan = p
-    ns.HideAsk("plan")
-    if p.off then
-        if wasActive then ns.Say(p.name .. " called off " .. ns.PlanText(p) .. ".") end
-    elseif ns.Plan() and not ns.ReplyOf(db.id) then
-        ns.Say(p.name .. " suggests " .. ns.PlanText(p) .. ". Answer in /trio.")
-        ns.AskAboutPlan()
+-- One question at a time; the next one comes after you answer.
+function ns.AskAboutPlans()
+    if InCombatLockdown() then return end
+    for _, p in ipairs(ns.Runs()) do
+        if ns.Unanswered(p) and not shown[ns.PlanKey(p)] then
+            local function Answer(yes)
+                return function() if not p.off and db.plans[ns.PlanKey(p)] == p then ns.Reply(p, yes) end end
+            end
+            if ns.Ask(AskKind(p), p.name .. " suggests a three-man:\n\n" .. ns.PlanText(p),
+                "I'm in", Answer(true), "Can't make it", Answer(false)) then shown[ns.PlanKey(p)] = true end
+            return
+        end
     end
-    CheckOn()
-    return true
 end
 
-function ns.MergeReply(id, a)
-    local db = ns.DB()
-    local old, m = db.replies[id], db.members[id]
-    if not m or m.gone or (old and old.rev >= a.rev) then return false end
-    db.replies[id] = a
-    local p = ns.Plan()
-    if p and IsFor(a, p) and id ~= db.id and id ~= p.by then
+local function TakeOff(old, name)
+    old.off, old.name = true, name
+    ns.HideAsk(AskKind(old))
+    ns.Say(name .. " called off " .. ns.PlanText(old) .. ".")
+end
+
+-- Returns the run if this is news.
+function ns.MergePlan(p)
+    if p.slot + p.len <= ns.NowSlot() then return nil end
+    local key = ns.PlanKey(p)
+    local old = db.plans[key]
+    db.planRev = math.max(db.planRev or 0, p.rev)
+    if old then
+        if old.off or not p.off then return nil end
+        TakeOff(old, p.name)
+        return old
+    end
+    if #ns.AllPlans() >= KEEP then return nil end
+    db.plans[key] = p
+    if not p.off and ns.Unanswered(p) then
+        ns.Say(p.name .. " suggests " .. ns.PlanText(p) .. ". Answer in /trio.")
+        ns.AskAboutPlans()
+    end
+    return p
+end
+
+-- 0.2.0 calls a run off by sending it again with a newer version.
+function ns.MergeOldCancel(p)
+    db.planRev = math.max(db.planRev or 0, p.rev)
+    for _, old in ipairs(ns.AllPlans()) do
+        if not old.off and old.by == p.by and old.slot == p.slot and old.len == p.len and old.what == p.what
+            and old.rev < p.rev then
+            TakeOff(old, p.name)
+            return old
+        end
+    end
+end
+
+-- Returns the run if this is news.
+function ns.MergeReply(id, key, a)
+    local p, m = db.plans[key], db.members[id]
+    if not p or not m or m.gone or (p.replies[id] and p.replies[id].rev >= a.rev) then return nil end
+    p.replies[id] = a
+    if not p.off and id ~= db.id and id ~= p.by then
         ns.Say(m.name .. (a.yes and " is in for " or " can't make ") .. ns.PlanText(p) .. ".")
     end
+    if id == db.id then ns.HideAsk(AskKind(p)) end
     CheckOn()
-    return true
+    return p
 end

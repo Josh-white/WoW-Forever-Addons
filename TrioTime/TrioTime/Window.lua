@@ -95,8 +95,8 @@ end
 -------------------------------------------------------------------------------
 local ask
 function ns.Ask(kind, text, yesText, yes, noText, no)
-    -- An invite can't be found again; a suggestion waits in the window.
-    if kind == "plan" and ask and ask:IsShown() and ask.kind ~= "plan" then return end
+    -- An invite can't be found again; a suggestion waits its turn.
+    if kind ~= "join" and ask and ask:IsShown() then return false end
     if not ask then
         ask = CreateFrame("Frame", "TrioTimeAsk", UIParent)
         ask:SetFrameStrata("DIALOG")
@@ -132,6 +132,7 @@ function ns.Ask(kind, text, yesText, yes, noText, no)
     ask.no.text:SetText(noText)
     ask.kind, ask.onYes, ask.onNo = kind, yes, no
     ask:Show()
+    return true
 end
 
 function ns.HideAsk(kind)
@@ -156,9 +157,10 @@ local function CellTooltip(self)
         GameTooltip:AddDoubleLine(m.name, free and "free" or "not marked", 1, 1, 1,
             free and 0.4 or 0.66, free and 0.9 or 0.66, free and 0.4 or 0.66)
     end
-    local p = ns.Plan()
-    if p and self.slot >= p.slot and self.slot < p.slot + p.len then
-        GameTooltip:AddLine((ns.PlanIsOn() and "Planned: " or "Suggested: ") .. ns.DungeonName(p.what), Accent())
+    for _, p in ipairs(ns.Runs()) do
+        if self.slot >= p.slot and self.slot < p.slot + p.len then
+            GameTooltip:AddLine((ns.IsOn(p) and "Planned: " or "Suggested: ") .. ns.RunName(p), Accent())
+        end
     end
     GameTooltip:Show()
 end
@@ -183,8 +185,7 @@ local function Cell(c, r)
 end
 
 local function DrawGrid(members)
-    local now, first, lock, n = ns.NowSlot(), FirstHour(), ns.Lock(), #members
-    local plan = ns.Plan()
+    local now, first, runs, n = ns.NowSlot(), FirstHour(), ns.Runs(), #members
     for c = 0, 6 do
         win.days[c]:SetText(date("%a %d", ns.SlotAt(c, 12) * 3600))
     end
@@ -193,10 +194,9 @@ local function DrawGrid(members)
         b.slot = ns.SlotAt(b.day, first + b.row)
         local free = ns.FreeAt(b.slot, members)
         local all, past = n > 1 and free == n, b.slot < now
-        local locked = lock and b.slot >= lock.slot and b.slot < lock.slot + lock.len
+        local run, locked = ns.RunAt(b.slot, 1, runs)
         if all then b.fill:SetColorTexture(Accent()) else b.fill:SetColorTexture(0.10, 0.10, 0.11, 1) end
-        local asked = plan and b.slot >= plan.slot and b.slot < plan.slot + plan.len
-        if locked or asked then b.edge:SetColorTexture(1, 1, 1, 1) else b.edge:SetColorTexture(0.26, 0.26, 0.28, 1) end
+        if run then b.edge:SetColorTexture(1, 1, 1, 1) else b.edge:SetColorTexture(0.26, 0.26, 0.28, 1) end
         b.text:SetText(locked and "Locked" or all and (n == 2 and "Both" or "All 3") or "")
         Font(b.text, 12, all) -- an outline makes dark letters unreadable
         if all then b.text:SetTextColor(0.08, 0.06, 0.04) else b.text:SetTextColor(1, 1, 1) end
@@ -234,6 +234,20 @@ local function Pane(id)
     return f
 end
 
+local ROWS = 5
+local form -- what you're about to suggest: { what, slot, len, top }
+local open -- the run you clicked
+
+-- Opens on the given time, or else on the best one that has no run yet.
+local function StartForm(t)
+    for _, b in ipairs(t and {} or ns.BestTimes(8)) do
+        if not t and b.slot + b.len > ns.NowSlot() + 1 and not ns.RunAt(b.slot, b.len) then t = b end
+    end
+    local top = math.min(ns.DungeonForLevel(UnitLevel and UnitLevel("player") or 1), #ns.DUNGEONS - ROWS + 1)
+    form = { slot = t and t.slot or ns.NowSlot() + 1, len = t and math.min(t.len, 3) or 2, top = top,
+        what = ns.DUNGEONS[top][1] }
+end
+
 local function BuildBest()
     local f = Pane("best")
     f.rows = {}
@@ -254,70 +268,41 @@ local function BuildBest()
     f.empty:SetPoint("TOPLEFT", PAD, -8)
     f.empty:SetWidth(SIDE - 2 * PAD)
     f.empty:SetWordWrap(true)
-    f.status = Text(f, 12)
-    f.status:SetPoint("BOTTOMLEFT", PAD, 42)
-    f.status:SetWidth(SIDE - 2 * PAD)
-    f.status:SetWordWrap(true)
-    f.go = PushButton(f, SIDE - 2 * PAD, "", function()
-        if ns.Lock() then return ns.Unlock() end
-        local best = ns.BestTimes(4)[chosen]
-        if best then ns.SetLock(best.slot, best.len) end
+    f.go = PushButton(f, SIDE - 2 * PAD, "Suggest a run then", function()
+        StartForm(ns.BestTimes(4)[chosen])
+        page = "runs"
+        ns.Refresh()
     end)
     f.go:SetPoint("BOTTOMLEFT", PAD, 10)
 end
 
 local function DrawBest(members)
-    local f, lock, best = win.panes.best, ns.Lock(), ns.BestTimes(4)
+    local f, best, runs = win.panes.best, ns.BestTimes(4), ns.Runs()
     if not best[chosen] then chosen = 1 end
     for i, b in ipairs(f.rows) do
         local t = best[i]
-        -- The bottom row makes way for the line about the locked time.
-        b:SetShown(t ~= nil and not (lock and i == 4))
+        b:SetShown(t ~= nil)
         if t then
             b.when:SetText(ns.When(t.slot, t.len))
             local hours = t.len == 1 and "1 hour" or t.len .. " hours"
-            b.note:SetText((t.missing == members[1] and "Only you are missing"
+            local run, on = ns.RunAt(t.slot, t.len, runs)
+            b.note:SetText(run and (on and "Planned: " or "Suggested: ") .. ns.RunName(run)
+                or (t.missing == members[1] and "Only you are missing"
                 or t.missing and "Without " .. t.missing.name
                 or #members == 2 and "Both free" or "All three free") .. ", " .. hours)
-            if i == chosen and not lock then b.edge:SetColorTexture(Accent())
+            if i == chosen then b.edge:SetColorTexture(Accent())
             else b.edge:SetColorTexture(0.2, 0.2, 0.22, 1) end
         end
     end
     f.empty:SetShown(#best == 0)
     f.empty:SetText(#members < 2 and "Mark the hours you're free on the left, then add your buddies on the Buddies tab."
         or "No shared hours this week yet. Mark more of yours, or ask the others to.")
-    local text = ""
-    if lock then
-        text = "Locked: " .. ns.When(lock.slot, lock.len)
-        if lock.what then text = text .. "\n" .. ns.DungeonName(lock.what) end
-        for i, m in ipairs(members) do
-            for slot = math.max(lock.slot, ns.NowSlot()), lock.slot + lock.len - 1 do
-                if not m.free[slot] then
-                    text = text .. "\n" .. (i == 1 and "You haven't" or m.name .. " hasn't") .. " marked all of it."
-                    break
-                end
-            end
-        end
-    end
-    f.status:SetText(text)
-    f.status:SetTextColor(Accent())
-    f.go.text:SetText(lock and "Unlock" or "Lock in this time")
-    f.go:SetShown(lock ~= nil or #best > 0)
+    f.go:SetShown(#best > 0)
 end
 
 -------------------------------------------------------------------------------
--- Right column: suggest a dungeon and a time
+-- Right column: the planned runs, and suggesting one
 -------------------------------------------------------------------------------
-local ROWS = 5
-local form -- what you're about to suggest: { what, day, hour, len, top }
-
-local function StartForm()
-    local best = ns.BestTimes(4)[chosen]
-    local slot = best and best.slot or ns.NowSlot() + 1
-    local top = math.min(ns.DungeonForLevel(UnitLevel and UnitLevel("player") or 1), #ns.DUNGEONS - ROWS + 1)
-    form = { slot = slot, len = best and math.min(best.len, 3) or 2, top = top, what = ns.DUNGEONS[top][1] }
-end
-
 local function ScrollDungeons(step)
     form.top = math.max(1, math.min(#ns.DUNGEONS - ROWS + 1, form.top + step))
     ns.Refresh()
@@ -337,8 +322,37 @@ local function Stepper(parent, y, label, step)
     return value
 end
 
-local function BuildSuggest()
-    local pane = Pane("suggest")
+local function BuildRuns()
+    local pane = Pane("runs")
+    local l = CreateFrame("Frame", nil, pane)
+    l:SetAllPoints()
+    pane.list = l
+    l.rows = {}
+    for i = 1, ns.MAX_RUNS do
+        local b = Box(l, SIDE - 2 * PAD, 34)
+        b:SetPoint("TOPLEFT", PAD, -4 - (i - 1) * 36)
+        b.name = Text(b, 12)
+        b.name:SetPoint("TOPLEFT", 8, -4)
+        b.when = Text(b, 11, true)
+        b.when:SetPoint("BOTTOMLEFT", 8, 4)
+        b.state = Text(b, 11, true)
+        b.state:SetPoint("BOTTOMRIGHT", -8, 4)
+        b:SetScript("OnClick", function(self)
+            open = self.run
+            ns.Refresh()
+        end)
+        l.rows[i] = b
+    end
+    l.empty = Text(l, 12, true)
+    l.empty:SetPoint("TOPLEFT", PAD, -8)
+    l.empty:SetWidth(SIDE - 2 * PAD)
+    l.empty:SetWordWrap(true)
+    l.go = PushButton(l, SIDE - 2 * PAD, "Suggest a run", function()
+        StartForm()
+        ns.Refresh()
+    end)
+    l.go:SetPoint("BOTTOMLEFT", PAD, 10)
+
     local f = CreateFrame("Frame", nil, pane)
     f:SetAllPoints()
     pane.form = f
@@ -370,12 +384,17 @@ local function BuildSuggest()
     f.len = Stepper(f, -220, "Length", function(d) form.len = math.max(1, math.min(6, form.len + d)) end)
     f.free = Text(f, 11, true)
     f.free:SetPoint("BOTTOMLEFT", PAD, 41)
-    f.go = PushButton(f, SIDE - 2 * PAD, "Suggest it", function()
-        ns.Suggest(form.what, form.slot, form.len)
+    f.back = PushButton(f, 70, "Back", function()
         form = nil
         ns.Refresh()
     end)
-    f.go:SetPoint("BOTTOMLEFT", PAD, 10)
+    f.back:SetPoint("BOTTOMLEFT", PAD, 10)
+    f.go = PushButton(f, SIDE - 2 * PAD - 76, "Suggest it", function()
+        -- Stays open when it couldn't be suggested; the chat says why.
+        if ns.Suggest(form.what, form.slot, form.len) then form = nil end
+        ns.Refresh()
+    end)
+    f.go:SetPoint("BOTTOMRIGHT", -PAD + 1, 10)
 
     local a = CreateFrame("Frame", nil, pane)
     a:SetAllPoints()
@@ -395,63 +414,83 @@ local function BuildSuggest()
         a.replies[i]:SetPoint("TOPRIGHT", -PAD, -82 - (i - 1) * 22)
     end
     a.on = Line(-156, 13)
-    a.yes = PushButton(a, 109, "I'm in", function() ns.Reply(true) end)
-    a.yes:SetPoint("BOTTOMLEFT", PAD, 66)
-    a.no = PushButton(a, 109, "Can't make it", function() ns.Reply(false) end)
-    a.no:SetPoint("BOTTOMRIGHT", -PAD + 1, 66)
-    a.other = PushButton(a, SIDE - 2 * PAD, "Suggest something else", function()
-        StartForm()
+    a.yes = PushButton(a, 109, "I'm in", function() ns.Reply(open, true) end)
+    a.yes:SetPoint("BOTTOMLEFT", PAD, 38)
+    a.no = PushButton(a, 109, "Can't make it", function() ns.Reply(open, false) end)
+    a.no:SetPoint("BOTTOMRIGHT", -PAD + 1, 38)
+    a.back = PushButton(a, 109, "Back", function()
+        open = nil
         ns.Refresh()
     end)
-    a.other:SetPoint("BOTTOMLEFT", PAD, 38)
-    a.off = PushButton(a, SIDE - 2 * PAD, "Call it off", ns.CancelPlan)
-    a.off:SetPoint("BOTTOMLEFT", PAD, 10)
+    a.back:SetPoint("BOTTOMLEFT", PAD, 10)
+    a.off = PushButton(a, 109, "Call it off", function()
+        local run = open
+        open = nil
+        ns.CancelRun(run)
+        ns.Refresh()
+    end)
+    a.off:SetPoint("BOTTOMRIGHT", -PAD + 1, 10)
 end
 
-local function DrawSuggest(members)
-    local pane, p = win.panes.suggest, ns.Plan()
-    if not p and not form then StartForm() end
-    pane.form:SetShown(form ~= nil)
-    pane.answer:SetShown(form == nil)
-    if form then
-        local f = pane.form
-        if form.slot <= ns.NowSlot() then form.slot = ns.NowSlot() + 1 end
-        for i, b in ipairs(f.rows) do
-            local d = ns.DUNGEONS[form.top + i - 1]
-            b.what = d[1]
-            b.name:SetText(d[2])
-            b.levels:SetText(d[4] > 0 and d[3] .. "-" .. d[4] or "")
-            if d[1] == form.what then
-                b.edge:SetColorTexture(Accent())
-                b.name:SetTextColor(Accent())
-            else
-                b.edge:SetColorTexture(0.2, 0.2, 0.22, 1)
-                b.name:SetTextColor(1, 1, 1)
-            end
+local function DrawList(l, runs, members)
+    for i, b in ipairs(l.rows) do
+        local p = runs[i]
+        b:SetShown(p ~= nil)
+        if p then
+            local on, n = ns.IsOn(p)
+            local ask = ns.Unanswered(p)
+            b.run = p
+            b.name:SetText(ns.RunName(p))
+            b.when:SetText(ns.When(p.slot, p.len))
+            b.state:SetText(p.lock and "locked" or on and "it's on" or ask and "are you in?" or n .. " of " .. #members .. " in")
+            if on or ask then b.state:SetTextColor(Accent()) else b.state:SetTextColor(0.66, 0.66, 0.66) end
+            if on then b.edge:SetColorTexture(Accent()) else b.edge:SetColorTexture(0.2, 0.2, 0.22, 1) end
         end
-        f.day:SetText(date("%a %d", form.slot * 3600))
-        f.hour:SetText(ns.HourText(tonumber(date("%H", form.slot * 3600))))
-        f.len:SetText(form.len == 1 and "1 hour" or form.len .. " hours")
-        local n = 0
-        for _, m in ipairs(members) do
-            local free = true
-            for slot = form.slot, form.slot + form.len - 1 do free = free and m.free[slot] end
-            if free then n = n + 1 end
-        end
-        f.free:SetText(n .. " of " .. #members .. " marked this time as free")
-        return
     end
-    local a, mine = pane.answer, ns.ReplyOf(ns.DB().id)
-    a.who:SetText(p.by == ns.DB().id and "You suggested" or p.name .. " suggests")
-    a.what:SetText(ns.DungeonName(p.what))
+    l.empty:SetShown(#runs == 0)
+    l.empty:SetText("No runs planned yet. Suggest a dungeon and a time, and the others say if they're in. You can plan several for the week.")
+    l.go:SetShown(#runs < ns.MAX_RUNS)
+end
+
+local function DrawForm(f, members)
+    if form.slot <= ns.NowSlot() then form.slot = ns.NowSlot() + 1 end
+    for i, b in ipairs(f.rows) do
+        local d = ns.DUNGEONS[form.top + i - 1]
+        b.what = d[1]
+        b.name:SetText(d[2])
+        b.levels:SetText(d[4] > 0 and d[3] .. "-" .. d[4] or "")
+        if d[1] == form.what then
+            b.edge:SetColorTexture(Accent())
+            b.name:SetTextColor(Accent())
+        else
+            b.edge:SetColorTexture(0.2, 0.2, 0.22, 1)
+            b.name:SetTextColor(1, 1, 1)
+        end
+    end
+    f.day:SetText(date("%a %d", form.slot * 3600))
+    f.hour:SetText(ns.HourText(tonumber(date("%H", form.slot * 3600))))
+    f.len:SetText(form.len == 1 and "1 hour" or form.len .. " hours")
+    local n, run = 0, ns.RunAt(form.slot, form.len)
+    for _, m in ipairs(members) do
+        local free = true
+        for slot = form.slot, form.slot + form.len - 1 do free = free and m.free[slot] end
+        if free then n = n + 1 end
+    end
+    f.free:SetText(run and "Same time as " .. ns.RunName(run) or n .. " of " .. #members .. " marked this time as free")
+end
+
+local function DrawRun(a, p, members)
+    local mine = not p.lock and ns.ReplyOf(p, ns.DB().id)
+    a.who:SetText(p.lock and "Locked in by " .. p.name or p.by == ns.DB().id and "You suggested" or p.name .. " suggests")
+    a.what:SetText(ns.RunName(p))
     a.what:SetTextColor(Accent())
     a.when:SetText(ns.When(p.slot, p.len))
     for i = 1, 3 do
-        local m = members[i]
+        local m = not p.lock and members[i] or nil
         a.names[i]:SetShown(m ~= nil)
         a.replies[i]:SetShown(m ~= nil)
         if m then
-            local r = ns.ReplyOf(m.id)
+            local r = ns.ReplyOf(p, m.id)
             a.names[i]:SetText(i == 1 and "You" or m.name)
             a.names[i]:SetTextColor(ColorOf(i))
             a.replies[i]:SetText(r == "yes" and "in" or r == "no" and "can't make it" or "no answer yet")
@@ -459,9 +498,21 @@ local function DrawSuggest(members)
             a.replies[i]:SetTextColor(c, c, c)
         end
     end
-    a.on:SetText(ns.PlanIsOn() and "It's on!" or "")
-    a.yes:SetShown(mine ~= "yes")
-    a.no:SetShown(mine ~= "no")
+    a.on:SetText(not p.lock and ns.IsOn(p) and "It's on!" or "")
+    a.yes:SetShown(not p.lock and mine ~= "yes")
+    a.no:SetShown(not p.lock and mine ~= "no")
+end
+
+local function DrawRuns(members)
+    local pane, runs, there = win.panes.runs, ns.Runs(), false
+    for _, p in ipairs(runs) do there = there or p == open end
+    if not there then open = nil end -- called off, or over
+    pane.form:SetShown(form ~= nil)
+    pane.answer:SetShown(form == nil and open ~= nil)
+    pane.list:SetShown(form == nil and open == nil)
+    if form then DrawForm(pane.form, members)
+    elseif open then DrawRun(pane.answer, open, members)
+    else DrawList(pane.list, runs, members) end
 end
 
 -------------------------------------------------------------------------------
@@ -690,10 +741,10 @@ local function BuildWindow()
     hint:SetText("Click or drag to mark your hours")
 
     win.tabs, win.panes = {}, {}
-    for i, t in ipairs({ { "best", "Times" }, { "suggest", "Suggest" }, { "buddies", "Buddies" }, { "code", "Code" } }) do
+    for i, t in ipairs({ { "best", "Times" }, { "runs", "Runs" }, { "buddies", "Buddies" }, { "code", "Code" } }) do
         local b = PushButton(win, 53, t[2], function()
             page = t[1]
-            form = nil
+            form, open = nil, nil
             ns.Refresh()
         end)
         b.id = t[1]
@@ -702,7 +753,7 @@ local function BuildWindow()
         win.tabs[i] = b
     end
     BuildBest()
-    BuildSuggest()
+    BuildRuns()
     BuildBuddies()
     BuildCode()
 end
@@ -723,7 +774,7 @@ function ns.Refresh()
     end
     DrawGrid(members)
     for id, p in pairs(win.panes) do p:SetShown(id == page) end
-    if page == "best" then DrawBest(members) elseif page == "suggest" then DrawSuggest(members) elseif page == "buddies" then DrawBuddies(members) else DrawCode() end
+    if page == "best" then DrawBest(members) elseif page == "runs" then DrawRuns(members) elseif page == "buddies" then DrawBuddies(members) else DrawCode() end
 end
 
 function ns.Toggle()
@@ -731,8 +782,8 @@ function ns.Toggle()
     if win:IsShown() then return win:Hide() end
     win:SetScale(math.min(1, (UIParent:GetHeight() - 40) / HEIGHT, (UIParent:GetWidth() - 40) / WIDTH))
     -- A suggestion waiting for your answer comes first.
-    if ns.Plan() and not ns.ReplyOf(ns.DB().id) then page = "suggest" end
-    form = nil
+    for _, p in ipairs(ns.Runs()) do if ns.Unanswered(p) then page = "runs" end end
+    form, open = nil, nil
     win:Show()
     ns.Refresh()
 end
@@ -837,12 +888,11 @@ local function BuildMinimap()
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("TrioTime")
-        local lock, best = ns.Lock(), ns.BestTimes(1)[1]
-        if lock then
-            GameTooltip:AddLine("Locked: " .. (lock.what and ns.PlanText(lock) or ns.When(lock.slot, lock.len)), 1, 1, 1)
-        elseif ns.Plan() then
-            GameTooltip:AddLine("Suggested: " .. ns.PlanText(ns.Plan()), 1, 1, 1)
-        elseif best and not best.missing then
+        local runs, best = ns.Runs(), ns.BestTimes(1)[1]
+        for _, p in ipairs(runs) do
+            GameTooltip:AddLine((ns.IsOn(p) and "Planned: " or "Suggested: ") .. ns.PlanText(p), 1, 1, 1)
+        end
+        if #runs == 0 and best and not best.missing then
             GameTooltip:AddLine("Best time: " .. ns.When(best.slot, best.len), 1, 1, 1)
         end
         GameTooltip:AddLine("Click to open", 0.66, 0.66, 0.66)
