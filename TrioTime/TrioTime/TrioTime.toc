@@ -2,7 +2,7 @@
 ## Title: TrioTime
 ## Notes: Find a time for your three-man runs. Each of you marks the hours you're free on a week grid, and it lists the best times for all three. /trio
 ## Author: JJ
-## Version: 0.1.1
+## Version: 0.1.2
 ## OptionalDeps: EllesmereUI, EllesmereUIMinimap
 ## SavedVariables: TrioTimeDB
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
