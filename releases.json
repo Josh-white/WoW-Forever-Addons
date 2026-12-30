@@ -22,9 +22,9 @@
       "sha256": "692c9c01cb72e87761fa78d3463de3a2e925368cad699c78c6802f64c1c7719c"
     },
     "TrioTime": {
-      "version": "0.1.2",
+      "version": "0.2.0",
       "zip": "TrioTime/TrioTime.zip",
-      "sha256": "ca40b237852a505ea3a391e688dee971a0798b52216744ffa736256135769be7"
+      "sha256": "70195c8656b0a270eafe30dba6cebe037c0a48d3724ef0f4905adc2ce335b2bb"
     }
   }
 }
