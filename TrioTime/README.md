@@ -1,7 +1,7 @@
 # TrioTime
 
 Finds a time for your three-man runs. Each of you marks the hours you're free on a week grid, and TrioTime
-lists the best times for all three.
+lists the best times for all three. One of you can also suggest a dungeon and a time, and the others say if they're in.
 
 ## Install
 
@@ -30,9 +30,21 @@ Trial accounts can't send add-on messages, so they need the code (below).
 2. Click or drag over the hours you're free. **Earlier** and **Later**, or the mouse wheel, show other hours.
 3. Open **Buddies** and click a friend to invite them. They get a pop-up to accept.
 
-When all three of you are free, the hour lights up. **Best times** lists those times, longest first, then the
+When all three of you are free, the hour lights up. **Times** lists those times, longest first, then the
 ones where only one of you is missing. Pick one and click **Lock in this time**: the others are told, and
 everyone gets a reminder 15 minutes before.
+
+## Suggesting a dungeon
+
+Open **Suggest**, pick a dungeon, day, start and length, and click **Suggest it**. It starts on your best shared
+time and on dungeons around your level. The others get a pop-up with **I'm in** and **Can't make it**, right away
+or when they next log in, and everyone sees who has answered.
+
+Once all of you are in, the time is locked and the reminder names the dungeon. Saying yes also marks those hours
+as free. There's one suggestion at a time: a new one replaces the old one and asks everyone again. Everyone needs
+version 0.2.0 or newer to see suggestions.
+
+## Good to know
 
 **Same as last week** fills the days you haven't marked yet with last week's hours.
 
