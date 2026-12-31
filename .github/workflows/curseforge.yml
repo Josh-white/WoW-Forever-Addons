@@ -1,0 +1,30 @@
+# When a merge to main changes an add-on's version in releases.json, upload its zip to CurseForge.
+# Needs the repository secret CF_API_KEY and the add-on's project ID in tools/curseforge.json.
+name: CurseForge upload
+on:
+  push:
+    branches: [main]
+    paths: [releases.json]
+  workflow_dispatch:
+    inputs:
+      addon:
+        description: Upload the current version of this add-on (for example TrioTime)
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: curseforge
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 tools/curseforge-upload.py
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          BEFORE: ${{ github.event.before }}
+          ADDON: ${{ inputs.addon }}

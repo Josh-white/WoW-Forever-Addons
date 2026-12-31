@@ -38,4 +38,7 @@ Each add-on's README has the full list.
 `releases.json` lists the released version of each add-on with its zip's sha256.
 `tools/build-zips.py` rebuilds the zips and that file from the add-on folders.
 
+Add-ons with a project ID in `tools/curseforge.json` are also uploaded to CurseForge when a new version is merged.
+Those need notes for the version in the add-on's `CHANGELOG.md`, and the repository secret `CF_API_KEY`.
+
 > The old [RPChat repo](https://github.com/Josh-white/RPChat) still works, but new versions land here.
